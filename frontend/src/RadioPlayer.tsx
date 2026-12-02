@@ -5,7 +5,7 @@ import Hls from 'hls.js/light';
 import type { Lang } from './i18n';
 import type { Theme } from './settings';
 
-const API = import.meta.env.VITE_API_URL ?? 'http://localhost:8080';
+const API = import.meta.env.VITE_API_URL ?? '';
 const BAR_COUNT = 28;
 
 const TXT: Record<Lang, Record<string, string>> = {

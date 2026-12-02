@@ -31,6 +31,19 @@ Le backend TypeScript accepte les variables d'environnement suivantes (valeurs p
 
 Le frontend appelle le backend sur `http://localhost:8080` par défaut. Pour une autre adresse, définir `VITE_API_URL` dans un fichier `.env` du dossier `frontend`.
 
+## Déploiement sur Vercel
+
+Le dépôt est configuré pour un déploiement Vercel monodomaine :
+
+- Le build Vite produit `frontend/dist`.
+- Les routes `/api/*` sont exécutées par la fonction serverless `api/index.ts`.
+- Les fichiers Habous locaux sont inclus dans le déploiement.
+- Le frontend utilise les routes relatives `/api/*` sans `VITE_API_URL`.
+
+Importer le dépôt directement dans Vercel avec les paramètres par défaut du fichier `vercel.json`. Pour les domaines personnalisés ou les prévisualisations, aucune origine CORS n’est nécessaire lorsque frontend et API sont servis sous le même domaine.
+
+Les variables optionnelles restent celles décrites ci-dessus (`ALADHAN_BASE_URL`, `RADIO_STREAM_BASE`, `RADIO_TOKEN_ENDPOINT`, etc.).
+
 HLS.js est chargé depuis jsDelivr (`hls.js@1.6.15`) dans `frontend/index.html`; une connexion internet est nécessaire pour charger cette bibliothèque, comme pour les API météo et horaires.
 
 ## Lancement local

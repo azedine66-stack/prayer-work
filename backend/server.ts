@@ -686,8 +686,11 @@ app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
 });
 
 const server = createServer(app);
-void refreshHabous();
-server.listen(port, () => console.info(`Prayer API (TypeScript) listening on http://localhost:${port}`));
+if (process.env.VERCEL !== '1') {
+  void refreshHabous();
+  server.listen(port, () => console.info(`Prayer API (TypeScript) listening on http://localhost:${port}`));
+  scheduleDailyRefresh();
+}
 
 function scheduleDailyRefresh(): void {
   const zone = env.HABOUS_TIME_ZONE ?? 'Africa/Casablanca';
@@ -701,4 +704,5 @@ function scheduleDailyRefresh(): void {
     void refreshHabous().finally(scheduleDailyRefresh);
   }, delay).unref();
 }
-scheduleDailyRefresh();
+
+export default app;

@@ -1,7 +1,7 @@
 import { t } from './i18n';
 import type { City, Dua, PrayerTimes, ReciterInfo, SearchResponse, SurahAudio, SurahContent, SurahInfo } from './types';
 
-const BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:8080';
+const BASE = import.meta.env.VITE_API_URL ?? '';
 
 async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
   const r = await fetch(`${BASE}${path}`, { signal });

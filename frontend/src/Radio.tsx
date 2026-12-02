@@ -3,7 +3,7 @@ import Hls from 'hls.js';
 
 type Props = { lang: 'fr' | 'en' | 'ar'; themeClass?: string };
 type Token = { url: string; expires: number };
-const API = import.meta.env.VITE_API_URL ?? 'http://localhost:8080';
+const API = import.meta.env.VITE_API_URL ?? '';
 const TEXT = {
   fr: { title: 'Radio Mohammed VI du Saint Coran', live: 'LIVE', connecting: 'Connexion à la radio…', retry: 'Reconnexion dans 3 secondes…', stopped: 'Lecture arrêtée', play: 'Écouter', pause: 'Pause', volume: 'Volume', error: 'La radio est momentanément indisponible.' },
   en: { title: 'Mohammed VI Radio of the Holy Quran', live: 'LIVE', connecting: 'Connecting to the radio…', retry: 'Reconnecting in 3 seconds…', stopped: 'Playback stopped', play: 'Play', pause: 'Pause', volume: 'Volume', error: 'The radio is temporarily unavailable.' },
