@@ -509,7 +509,17 @@ async function freshRadioToken() {
   url.searchParams.set('url', streamBase);
   let params: string;
   try {
-    const response = await fetch(url, { signal: AbortSignal.timeout(10_000) });
+const response = await fetch(url, {
+  signal: AbortSignal.timeout(10_000),
+  headers: {
+    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+    'Accept': '*/*',
+    'Origin': 'https://snrtlive.ma',
+    'Referer': 'https://snrtlive.ma'
+  }
+});
+
+
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     params = (await response.text()).trim();
   } catch (error) { throw new SourceUnavailable('Impossible de renouveler le token de la radio.', { cause: error }); }
