@@ -5,6 +5,5 @@
   "outputDirectory": "frontend/dist",
   "rewrites": [
     { "source": "/api/:path*", "destination": "/api/index" }
-  ],
-  "includeFiles": "backend/data/habous/**"
+  ]
 }
