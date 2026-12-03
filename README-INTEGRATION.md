@@ -36,7 +36,7 @@ Le frontend appelle le backend sur `http://localhost:8080` par défaut. Pour une
 Le dépôt est configuré pour un déploiement Vercel monodomaine :
 
 - Le build Vite produit `frontend/dist`.
-- Les routes `/api/*` sont exécutées par la fonction serverless `api/index.ts`.
+- Les routes `/api/*` sont exécutées par la fonction serverless ESM `api/index.mjs`.
 - Les fichiers Habous locaux sont inclus dans le déploiement.
 - Le frontend utilise les routes relatives `/api/*` sans `VITE_API_URL`.
 
