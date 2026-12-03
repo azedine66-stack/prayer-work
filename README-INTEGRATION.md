@@ -29,14 +29,15 @@ Le backend TypeScript accepte les variables d'environnement suivantes (valeurs p
 - `RADIO_TOKEN_ENDPOINT=https://token.easybroadcast.io/all`
 - `APP_CORS_ALLOWED_ORIGINS=http://localhost:5173`
 
-Le frontend appelle le backend sur `http://localhost:8080` par défaut. Pour une autre adresse, définir `VITE_API_URL` dans un fichier `.env` du dossier `frontend`.
+Le frontend appelle les routes relatives `/api/*`. En développement, Vite les relaie vers `http://localhost:8080`; pour un backend distant, définir `VITE_API_URL` dans un fichier `.env` du dossier `frontend`.
 
 ## Déploiement sur Vercel
 
 Le dépôt est configuré pour un déploiement Vercel monodomaine :
 
 - Le build Vite produit `frontend/dist`.
-- Les routes `/api/*` sont exécutées par la fonction serverless ESM `api/index.mjs`.
+- Le build compile aussi le backend TypeScript dans `backend/dist`, importé par la fonction serverless ESM `api/index.mjs`.
+- Les routes `/api/*` sont exécutées par cette fonction; les données Habous sont incluses avec `functions.includeFiles`.
 - Les fichiers Habous locaux sont inclus dans le déploiement.
 - Le frontend utilise les routes relatives `/api/*` sans `VITE_API_URL`.
 
@@ -65,6 +66,8 @@ cd frontend
 npm install
 npm run dev
 ```
+
+Laisser le backend démarré dans un autre terminal pendant l’utilisation du frontend. Le proxy Vite transmet les appels `/api/*` au backend local sur le port `8080`; sans lui, Vite renverrait sa page HTML et le navigateur signalerait une erreur JSON `Unexpected token '<'`.
 
 ## Limites et vérifications à effectuer au premier lancement
 

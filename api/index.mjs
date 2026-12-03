@@ -1,3 +1,3 @@
-import app from '../backend/server.ts';
+import app from '../backend/dist/server.js';
 
 export default app;

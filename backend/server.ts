@@ -33,7 +33,11 @@ const env = process.env;
 const port = Number(env.PORT ?? 8080);
 const aladhanBase = (env.ALADHAN_BASE_URL ?? 'https://api.aladhan.com/v1').replace(/\/+$/, '');
 const quranBase = (env.QURAN_BASE_URL ?? 'https://api.alquran.cloud/v1').replace(/\/+$/, '');
-const dataDirectory = path.resolve(env.HABOUS_DATA_DIRECTORY ?? path.join(backendRoot, 'data', 'habous'));
+const dataDirectory = path.resolve(env.HABOUS_DATA_DIRECTORY ?? (
+  env.VERCEL === '1'
+    ? path.join(process.cwd(), 'backend', 'data', 'habous')
+    : path.join(backendRoot, 'data', 'habous')
+));
 const cache = new Map<string, { expires: number; value: unknown }>();
 const CACHE_MS = 12 * 60 * 60 * 1000;
 
