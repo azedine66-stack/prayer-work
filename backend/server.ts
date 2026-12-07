@@ -518,8 +518,6 @@ const response = await fetch(url, {
     'Referer': 'https://snrtlive.ma'
   }
 });
-
-
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     params = (await response.text()).trim();
   } catch (error) { throw new SourceUnavailable('Impossible de renouveler le token de la radio.', { cause: error }); }
