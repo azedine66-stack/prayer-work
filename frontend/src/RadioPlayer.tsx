@@ -636,7 +636,7 @@ export default function RadioPlayer({ lang, theme, effect = 'none', active = tru
       </div>
 
       <p className={`mt-2 text-center text-xs ${theme.muted} opacity-70`}>
-        HLS · Token renouvelé automatiquement · Reconnexion 3 s
+		{labels.visualizer}
       </p>
       </div>
     </section>
