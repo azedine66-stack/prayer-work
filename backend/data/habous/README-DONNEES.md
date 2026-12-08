@@ -17,4 +17,6 @@ Réglages par variables d'environnement : `HABOUS_AUTO_SYNC` (défaut `true`), `
 
 Les exports officiels vérifiés d'autres mois peuvent être déposés dans ce dossier. N'ajoutez pas de lignes construites ou extrapolées pour compléter un mois.
 
+Les noms français et anglais des villes Habous sont associés par code dans `backend/habous-city-names.ts`. Toute nouvelle ville ajoutée aux fichiers mensuels doit aussi recevoir ses deux libellés dans ce catalogue; l'API signale explicitement un code non référencé.
+
 Les fichiers officiels ne sont jamais corrigés silencieusement. En cas de données manquantes, le backend renvoie une erreur explicite plutôt que de substituer Casablanca ou AlAdhan.

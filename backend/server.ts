@@ -5,8 +5,12 @@ import { fileURLToPath } from 'node:url';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import * as cheerio from 'cheerio';
 import JSON5 from 'json5';
+import { HABOUS_CITY_NAMES } from './habous-city-names.js';
 
-type City = { id: string; name: string; nameAr: string; latitude: number; longitude: number };
+type City = {
+  id: string; name: string; nameAr: string; latitude: number; longitude: number;
+  nameFr?: string; nameEn?: string;
+};
 type PrayerTimes = {
   ville: string; date: string; hijriDay: number; hijriMonth: string;
   fajr: string; sunrise: string; dhuhr: string; asr: string; maghrib: string; isha: string;
@@ -298,9 +302,11 @@ async function habousCities(): Promise<City[]> {
   validateSchedule(schedule!, Number(y), Number(m), latest);
   return schedule!.villes.map((item) => {
     const code = String(item.c);
+    const names = HABOUS_CITY_NAMES[code];
+    if (!names) throw new Error(`Noms français et anglais manquants pour la ville Habous ${code} (${item.n}).`);
     const matched = cities.find((city) => city.id === code || city.nameAr === item.n);
     return {
-      id: code, name: matched?.name ?? item.n, nameAr: item.n,
+      id: code, name: names.fr, nameFr: names.fr, nameEn: names.en, nameAr: item.n,
       latitude: matched?.latitude ?? 0, longitude: matched?.longitude ?? 0,
     };
   });

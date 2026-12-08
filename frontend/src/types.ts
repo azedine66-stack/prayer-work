@@ -12,7 +12,10 @@ export interface PrayerTimes {
   isha: string;
 }
 
-export interface City { id: string; name: string; nameAr?: string; latitude: number; longitude: number; }
+export interface City {
+  id: string; name: string; nameFr?: string; nameEn?: string; nameAr?: string;
+  latitude: number; longitude: number;
+}
 
 export interface SurahInfo { number: number; nameAr: string; nameEn: string; meaning: string; ayahCount: number; revelation: string; }
 export interface Ayah { number: number; ar: string; translation: string; }

@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "node launch.mjs dev",
     "build": "tsc",
+    "test": "node --import tsx --test habous-city-names.test.ts",
     "start": "node launch.mjs start"
   },
   "dependencies": {

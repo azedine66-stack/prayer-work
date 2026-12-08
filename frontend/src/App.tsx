@@ -28,8 +28,9 @@ const FONT_STACKS: Record<Settings['fontFamily'], string> = {
   amiri: "'Amiri', 'Traditional Arabic', serif",
 };
 
-// Nom de ville selon la langue : arabe si disponible, sinon français
-const cityLabel = (c: { name: string; nameAr?: string }, lang: string = (isRtl() ? 'ar' : 'fr')) => (lang === 'ar' && c.nameAr ? c.nameAr : c.name);
+// Nom de ville selon la langue, avec repli sur le catalogue existant.
+const cityLabel = (c: { name: string; nameFr?: string; nameEn?: string; nameAr?: string }, lang: string = (isRtl() ? 'ar' : 'fr')) =>
+  lang === 'ar' && c.nameAr ? c.nameAr : lang === 'en' ? c.nameEn ?? c.name : c.nameFr ?? c.name;
 
 const habousMonthLabel = (m: string, lang: string) => {
   const names: Record<string, [string,string,string]> = { 'محرم':['Mouharram','Muharram','محرم'], 'صفر':['Safar','Safar','صفر'], 'ربيع الأول':['Rabi al-awwal','Rabi al-Awwal','ربيع الأول'], 'ربيع الآخر':['Rabi al-thani','Rabi al-Thani','ربيع الآخر'], 'جمادى الأولى':['Joumada al oula','Jumada al-Ula','جمادى الأولى'], 'جمادى الآخرة':['Joumada ath-thania','Jumada al-Akhirah','جمادى الآخرة'], 'رجب':['Rajab','Rajab','رجب'], 'شعبان':['Chaabane','Sha’ban','شعبان'], 'رمضان':['Ramadan','Ramadan','رمضان'], 'شوال':['Chawwal','Shawwal','شوال'], 'ذي القعدة':['Dhou al qi’da','Dhu al-Qadah','ذي القعدة'], 'ذي الحجة':['Dhou al hijja','Dhu al-Hijjah','ذي الحجة'] }; return names[m]?.[lang === 'ar' ? 2 : lang === 'en' ? 1 : 0] ?? m; };
