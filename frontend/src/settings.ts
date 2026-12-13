@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { detectLang, type Lang } from './i18n';
+import { PRAYER_TIME_KEYS, type PrayerTimeAdjustments } from './types';
 
 export interface Settings {
   ville: string;
@@ -17,6 +18,7 @@ export interface Settings {
   lang: Lang;          // langue de l'interface : fr | en | ar
   prayerSource: 'HABOUS' | 'ALADHAN';
   hijriAdjustment: number; // correction manuelle de la date hijri : -2 à +2 jours
+  prayerTimeAdjustments: PrayerTimeAdjustments;
   textSize: number;
   layoutSpacing: number;
   pageBodyWidth: number;
@@ -61,7 +63,7 @@ const SETTINGS_VERSION = 3;
 
 const DEFAULTS: Settings = {
   ville: '58', theme: 'brunOr', fontFamily: 'serif', tz: 'Africa/Casablanca', hour12: false,
-  adhan: true, adhanSrc: ADHANS[0].src, notif: true, preAlertMin: 0, bgOverlay: 45, bgPreset: 'none', version: SETTINGS_VERSION, lang: 'fr', prayerSource: 'HABOUS', hijriAdjustment: 0, textSize: 100, layoutSpacing: 100, pageBodyWidth: 80, madhhab: 'SHAFI', invocationSources: [], localInvocationPriority: false, invocationRules: Object.fromEntries(['{}','[]','quotes','french'].map(k => [k,{size:100,color:'#334155',font:'serif'}])), scrollEnabled: false, scrollDirection: 'vertical', scrollSpeed: 30, invocationChangeEnabled: false, invocationChangeInterval: 1, invocationChangeUnit: 'minutes', radioAutoplay: true, radioBehavior: 'manual', radioEffect: 'none', reciter: 'ar.alafasy', translation: 'fr.hamidullah', quranAutoplay: false, quranRepeat: false,
+  adhan: true, adhanSrc: ADHANS[0].src, notif: true, preAlertMin: 0, bgOverlay: 45, bgPreset: 'none', version: SETTINGS_VERSION, lang: 'fr', prayerSource: 'HABOUS', hijriAdjustment: 0, prayerTimeAdjustments: { fajr: 0, sunrise: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0 }, textSize: 100, layoutSpacing: 100, pageBodyWidth: 80, madhhab: 'SHAFI', invocationSources: [], localInvocationPriority: false, invocationRules: Object.fromEntries(['{}','[]','quotes','french'].map(k => [k,{size:100,color:'#334155',font:'serif'}])), scrollEnabled: false, scrollDirection: 'vertical', scrollSpeed: 30, invocationChangeEnabled: false, invocationChangeInterval: 1, invocationChangeUnit: 'minutes', radioAutoplay: true, radioBehavior: 'manual', radioEffect: 'none', reciter: 'ar.alafasy', translation: 'fr.hamidullah', quranAutoplay: false, quranRepeat: false,
 };
 
 export function useSettings(): [Settings, (s: Settings) => void] {
@@ -70,6 +72,11 @@ export function useSettings(): [Settings, (s: Settings) => void] {
       const raw = localStorage.getItem('settings');
       const saved = JSON.parse(raw ?? '{}');
       const merged: Settings = { ...DEFAULTS, ...saved };
+      merged.prayerTimeAdjustments = { ...DEFAULTS.prayerTimeAdjustments };
+      for (const key of PRAYER_TIME_KEYS) {
+        const value = Number(saved.prayerTimeAdjustments?.[key]);
+        if (Number.isFinite(value)) merged.prayerTimeAdjustments[key] = Math.max(-30, Math.min(30, Math.trunc(value)));
+      }
       try {
         const quranSaved = JSON.parse(localStorage.getItem('quran') ?? '{}');
         if (!saved.reciter && quranSaved.reciter) merged.reciter = quranSaved.reciter;

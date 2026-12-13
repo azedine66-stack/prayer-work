@@ -1,3 +1,7 @@
+export const PRAYER_TIME_KEYS = ['fajr', 'sunrise', 'dhuhr', 'asr', 'maghrib', 'isha'] as const;
+export type PrayerTimeKey = (typeof PRAYER_TIME_KEYS)[number];
+export type PrayerTimeAdjustments = Record<PrayerTimeKey, number>;
+
 export interface PrayerTimes {
   ville: string;
   date: string; // YYYY-MM-DD

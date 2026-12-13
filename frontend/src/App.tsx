@@ -6,18 +6,18 @@ import { PRESETS, presetStyle, type Preset } from './backgrounds';
 import { LANGS, isRtl, setLang, t } from './i18n';
 import { ADHANS, THEMES, useSettings, type Settings } from './settings';
 import {
-  dateKeyInTz, fmtCountdown, fmtTime, gregLabel, gregLabelOf, hijriLabel, hijriMonthName, hijriYear, adjustedHijriLabel, hijriPartsOf,
+  adjustPrayerTimes, dateKeyInTz, fmtCountdown, fmtTime, gregLabel, gregLabelOf, hijriLabel, hijriMonthName, hijriYear, adjustedHijriLabel, hijriPartsOf,
   learnHijriOffset, secsInTz, toSecs, weekdayName,
 } from './time';
-import type { City, PrayerTimes } from './types';
+import { PRAYER_TIME_KEYS, type City, type PrayerTimeKey, type PrayerTimes } from './types';
 import WeatherPanel, { usePrayerTemperatureMap } from './Weather';
 
 const QuranReader = lazy(() => import('./Quran'));
 const RadioPlayer = lazy(() => import('./RadioPlayer'));
 const Qibla = lazy(() => import('./Qibla'));											
 
-const KEYS = ['fajr', 'sunrise', 'dhuhr', 'asr', 'maghrib', 'isha'] as const;
-type Key = (typeof KEYS)[number];
+const KEYS = PRAYER_TIME_KEYS;
+type Key = PrayerTimeKey;
 type Tab = 'today'| 'quran' | 'weather' | 'radio' | 'qibla' | 'month' ;
 
 const ELAPSED_WINDOW = 30 * 60; // durée d'affichage du minuteur « depuis l'heure de la prière »
@@ -126,10 +126,14 @@ export default function App() {
     return () => clearInterval(id);
   }, [times?.estimatedFrom, load]);
 
+  const displayTimes = useMemo(
+    () => times && s.prayerSource === 'ALADHAN' ? adjustPrayerTimes(times, s.prayerTimeAdjustments) : times,
+    [times, s.prayerSource, s.prayerTimeAdjustments],
+  );
   const list = useMemo(
-    () => (times ? KEYS.map((key) => ({ key, label: t('prayer.' + key), time: times[key], secs: toSecs(times[key]) })) : []),
+    () => (displayTimes ? KEYS.map((key) => ({ key, label: t('prayer.' + key), time: displayTimes[key], secs: toSecs(displayTimes[key]) })) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [times, s.lang],
+    [displayTimes, s.lang],
   );
   const nextIdx = list.findIndex((p) => p.secs > now.secs);          // -1 : toutes passées -> Fajr de demain
   const next = list.length ? list[nextIdx === -1 ? 0 : nextIdx] : null;
@@ -168,7 +172,7 @@ export default function App() {
   }, [now, list, ring, s.preAlertMin]);
 
   const city = cities.find((c) => c.id === s.ville) ?? cities[0];
-  const prayerTemperatures = usePrayerTemperatureMap(city, times);
+  const prayerTemperatures = usePrayerTemperatureMap(city, displayTimes);
   const detectMainPosition = () => {
     if (!navigator.geolocation) { setPositionMessage(t('set.geoUnavailable')); return; }
     setPositionPending(true);
@@ -347,7 +351,7 @@ export default function App() {
             </Suspense>
           </div>
         )}
-        {tab === 'weather' && city && <WeatherPanel city={city} lang={s.lang} prayerTimes={times} theme={th} /> }
+        {tab === 'weather' && city && <WeatherPanel city={city} lang={s.lang} prayerTimes={displayTimes} theme={th} /> }
         {radioSeen && <div hidden={tab !== 'radio'}><Suspense fallback={<div className={`rounded-2xl p-6 text-center ${th.card}`}>{t('today.loading')}</div>}><RadioPlayer lang={s.lang} theme={th} effect={s.radioEffect} active={tab === 'radio'} autoPlay={s.radioAutoplay} persistAcrossTabs={s.radioBehavior === 'remember'} /></Suspense></div>}
 
       {quranSeen && <div hidden={tab !== 'quran'}><Suspense fallback={<div className={`rounded-2xl p-6 text-center ${th.card}`}>{t('today.loading')}</div>}><QuranReader th={th} active={tab === 'quran'} reciter={s.reciter} translation={s.translation} autoPlay={s.quranAutoplay} repeat={s.quranRepeat} onPreferencesChange={(p) => setS({ ...s, ...p })} /></Suspense></div>}
@@ -392,6 +396,9 @@ useEffect(() => {
 
   if (error) return <p className="mt-4 rounded-xl bg-red-50 p-3 text-red-800">{error}</p>;
 
+  const displayRows = s.prayerSource === 'ALADHAN'
+    ? rows.map((row) => adjustPrayerTimes(row, s.prayerTimeAdjustments))
+    : rows;
   const hijriHead = rows.length === 0 ? t('month.hijri')
     : s.hijriAdjustment !== 0 && s.prayerSource !== 'HABOUS' ? hijriPartsOf(rows[Math.floor(rows.length / 2)].date, s.hijriAdjustment).month
     : s.prayerSource === 'HABOUS' ? habousMonthLabel(rows[0].hijriMonth, s.lang) : s.lang === 'fr' ? rows[0].hijriMonth : hijriMonthName(rows[Math.floor(rows.length / 2)].date);
@@ -408,7 +415,7 @@ useEffect(() => {
           </tr>
         </thead>
         <tbody>
-          {rows.map((r) => (
+          {displayRows.map((r) => (
             <tr key={r.date} className={`border-t border-black/5 ${r.date === today ? 'font-bold ring-2 ring-inset ' + th.ring + ' ' + th.today : ''}`}>
               <td className="whitespace-nowrap p-2 capitalize">{weekdayName(r.date)}</td>
               <td className="p-2">{s.hijriAdjustment !== 0 && s.prayerSource !== 'HABOUS' ? hijriPartsOf(r.date, s.hijriAdjustment).day : r.hijriDay > 0 ? r.hijriDay : t('month.byObs')}</td>
@@ -531,6 +538,23 @@ function SettingsPanel({ s, setS, audio, cities, bg, setBg, onClose }: {
             {[-2, -1, 0, 1, 2].map((n) => <option key={n} value={n}>{n > 0 ? `+${n}` : n} {t('set.days')}</option>)}
           </select>
         </label>
+        {s.prayerSource === 'ALADHAN' && <div className="space-y-2">
+          <h3 className="text-sm font-semibold">{t('set.prayerTimeAdjustments')}</h3>
+          <p className="text-xs text-slate-600">{t('set.prayerTimeAdjustmentHint')}</p>
+          {KEYS.map((key) => (
+            <label key={key} className="block text-sm font-medium">{t(`prayer.${key}`)}
+              <select
+                className={field}
+                value={s.prayerTimeAdjustments[key]}
+                onChange={(e) => upd({ prayerTimeAdjustments: { ...s.prayerTimeAdjustments, [key]: Number(e.target.value) } })}
+              >
+                {Array.from({ length: 61 }, (_, index) => index - 30).map((minutes) => (
+                  <option key={minutes} value={minutes}>{minutes > 0 ? `+${minutes}` : minutes} {t('set.minutes')}</option>
+                ))}
+              </select>
+            </label>
+          ))}
+        </div>}
 
         <label className="block text-sm font-medium">{t('set.tz')}
           <select className={field} value={s.tz} onChange={(e) => upd({ tz: e.target.value })}>

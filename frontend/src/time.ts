@@ -1,4 +1,15 @@
 import { intlLocale, t } from './i18n';
+import { PRAYER_TIME_KEYS, type PrayerTimeAdjustments, type PrayerTimes } from './types';
+
+export const adjustPrayerTimes = (times: PrayerTimes, adjustments: PrayerTimeAdjustments): PrayerTimes => {
+  const adjusted = { ...times };
+  for (const key of PRAYER_TIME_KEYS) {
+    const [hours, minutes] = times[key].split(':').map(Number);
+    const totalMinutes = (hours * 60 + minutes + adjustments[key] + 1440) % 1440;
+    adjusted[key] = `${String(Math.floor(totalMinutes / 60)).padStart(2, '0')}:${String(totalMinutes % 60).padStart(2, '0')}`;
+  }
+  return adjusted;
+};
 
 export const secsInTz = (tz: string): number => {
   const p = new Intl.DateTimeFormat('en-GB', {
