@@ -235,9 +235,9 @@ export default function App() {
           {/* Ville et dates dans le même style que les onglets : la ville comme l'onglet actif, les dates comme les onglets inactifs */}
           <div className="min-w-0 flex-1 space-y-2">
             <div className="flex items-center gap-2">
-              <label className="min-w-0 flex-1">
+              <label className="min-w-[10ch] flex-1">
                 <span className="sr-only">{t('set.city')} ({cities.length})</span>
-                <select autoFocus aria-label={`${t('set.city')} (${cities.length})`} title={`${t('set.city')} (${cities.length})`} className={`w-full cursor-pointer rounded-xl px-4 py-2 text-center text-lg font-bold shadow-sm sm:text-xl ${th.accent}`} value={s.ville} onChange={(event) => setS({ ...s, ville: event.target.value })}>
+                <select autoFocus aria-label={`${t('set.city')} (${cities.length})`} title={`${t('set.city')} (${cities.length})`} className={`min-w-[10ch] w-full cursor-pointer rounded-xl px-4 py-2 text-center text-lg font-bold shadow-sm sm:text-xl ${th.accent}`} value={s.ville} onChange={(event) => setS({ ...s, ville: event.target.value })}>
                   {cities.map((candidate) => <option key={candidate.id} value={candidate.id}>{cityLabel(candidate, s.lang)}</option>)}
                 </select>
               </label>
@@ -250,8 +250,8 @@ export default function App() {
               <p className={`rounded-xl px-3 py-2 text-center capitalize shadow-sm ${th.card}`}>{times ? gregLabelOf(times.date) : gregLabel(s.tz)}</p>
               <p title={hijriOfficial ? undefined : t('hijri.calculated')} className={`rounded-xl px-3 py-2 text-center shadow-sm ${th.card} ${th.muted}`}>{hijriText}</p>
             </div>
-            <div className={`flex items-center justify-center gap-4 rounded-xl px-4 py-3 shadow-sm ${th.card}`}>
-              <svg viewBox="0 0 100 100" className="h-16 w-16 shrink-0" role="img" aria-label={digitalClock}>
+            <div className={`clock-panel rounded-xl shadow-sm ${th.card}`}>
+              <svg viewBox="0 0 100 100" className="clock-panel__face" role="img" aria-label={digitalClock}>
                 <circle cx="50" cy="50" r="46" fill="none" stroke="currentColor" strokeWidth="2" />
                 {Array.from({ length: 60 }, (_, tick) => <line key={tick} x1="50" y1={tick % 5 === 0 ? 7 : 9} x2="50" y2="13" stroke="currentColor" strokeWidth={tick % 5 === 0 ? 1.5 : 0.7} transform={`rotate(${tick * 6} 50 50)`} />)}
                 <line x1="50" y1="51" x2="50" y2="31" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" transform={`rotate(${hourAngle} 50 50)`} />
@@ -259,8 +259,8 @@ export default function App() {
                 <line x1="50" y1="55" x2="50" y2="12" stroke="#ef4444" strokeWidth="1" strokeLinecap="round" transform={`rotate(${secondAngle} 50 50)`} />
                 <circle cx="50" cy="50" r="2.7" fill="#ef4444" />
               </svg>
-              <div className="min-w-0 text-center">
-                <p dir="ltr" className="font-mono text-2xl font-black tracking-wider">{digitalClock}</p>
+              <div className="clock-panel__digital">
+                <p dir="ltr" className="whitespace-nowrap font-mono text-2xl font-black tracking-wider">{digitalClock}</p>
                 <p className="mt-1 break-all text-xs font-semibold opacity-75">{zoneLabel} · {s.tz}{zoneOffset ? ` (${zoneOffset})` : ''}</p>
               </div>
             </div>
@@ -517,7 +517,7 @@ function SettingsPanel({ s, setS, audio, cities, bg, setBg, onClose }: {
 
         <details className="rounded-xl border bg-white p-3"><summary className="cursor-pointer font-semibold">Localisation et horaires · Location & prayer times</summary>
         <label className="block text-sm font-medium">{t('set.city')}
-          <select className={field} value={s.ville} onChange={(e) => upd({ ville: e.target.value })}>
+          <select className={`${field} min-w-[10ch]`} value={s.ville} onChange={(e) => upd({ ville: e.target.value })}>
             {cities.map((c) => <option key={c.id} value={c.id}>{cityLabel(c, s.lang)}</option>)}
           </select>
         </label>
