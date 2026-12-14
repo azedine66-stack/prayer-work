@@ -246,11 +246,26 @@ export default function App() {
               </button>
             </div>
             {positionMessage && <p role="status" className={`text-xs ${th.muted}`}>{positionMessage}</p>}
-            <div className="grid grid-cols-1 gap-2 text-sm font-medium sm:grid-cols-2">
-              <p className={`rounded-xl px-3 py-2 text-center capitalize shadow-sm ${th.card}`}>{times ? gregLabelOf(times.date) : gregLabel(s.tz)}</p>
-              <p title={hijriOfficial ? undefined : t('hijri.calculated')} className={`rounded-xl px-3 py-2 text-center shadow-sm ${th.card} ${th.muted}`}>{hijriText}</p>
+
+          </div>
+          <div className="flex items-center gap-2">
+            <div dir="ltr" role="group" aria-label={t('set.language')} className={`flex overflow-hidden rounded-full text-xs font-semibold shadow ${th.card}`}>
+              {LANGS.map((l) => (
+                <button key={l.id} onClick={() => setS({ ...s, lang: l.id })} aria-pressed={s.lang === l.id}
+                        className={`px-2.5 py-2 ${s.lang === l.id ? th.accent : ''}`}>{l.id === 'ar' ? 'ع' : l.id.toUpperCase()}</button>
+              ))}
             </div>
-            <div className={`clock-panel rounded-xl shadow-sm ${th.card}`}>
+            <button onClick={() => setShowSettings(true)} aria-label={t('set.title')}
+                    className={`rounded-full px-3 py-2 text-lg shadow ${th.card}`}>⚙️</button>
+          </div>
+        </header>
+		
+		
+            <div className="grid grid-cols-2 gap-2 text-sm font-medium w-full">
+              <p className={`w-full rounded-xl px-3 py-2 text-center capitalize shadow-sm ${th.card}`}>{times ? gregLabelOf(times.date) : gregLabel(s.tz)}</p>
+              <p title={hijriOfficial ? undefined : t('hijri.calculated')} className={`w-full rounded-xl px-3 py-2 text-center shadow-sm ${th.card} ${th.muted}`}>{hijriText}</p>
+            </div>
+            <div className={`clock-panel w-full rounded-2xl p-6 text-center shadow ${th.accent}`}>
               <svg viewBox="0 0 100 100" className="clock-panel__face" role="img" aria-label={digitalClock}>
                 <circle cx="50" cy="50" r="46" fill="none" stroke="currentColor" strokeWidth="2" />
                 {Array.from({ length: 60 }, (_, tick) => <line key={tick} x1="50" y1={tick % 5 === 0 ? 7 : 9} x2="50" y2="13" stroke="currentColor" strokeWidth={tick % 5 === 0 ? 1.5 : 0.7} transform={`rotate(${tick * 6} 50 50)`} />)}
@@ -264,19 +279,8 @@ export default function App() {
                 <p className="mt-1 break-all text-xs font-semibold opacity-75">{zoneLabel} · {s.tz}{zoneOffset ? ` (${zoneOffset})` : ''}</p>
               </div>
             </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <div dir="ltr" role="group" aria-label={t('set.language')} className={`flex overflow-hidden rounded-full text-xs font-semibold shadow ${th.card}`}>
-              {LANGS.map((l) => (
-                <button key={l.id} onClick={() => setS({ ...s, lang: l.id })} aria-pressed={s.lang === l.id}
-                        className={`px-2.5 py-2 ${s.lang === l.id ? th.accent : ''}`}>{l.id === 'ar' ? 'ع' : l.id.toUpperCase()}</button>
-              ))}
-            </div>
-            <button onClick={() => setShowSettings(true)} aria-label={t('set.title')}
-                    className={`rounded-full px-3 py-2 text-lg shadow ${th.card}`}>⚙️</button>
-          </div>
-        </header>
-
+			
+			
         {banner && <div className={`mt-4 rounded-xl p-3 text-center font-semibold ${th.accent}`}>🔔 {banner}</div>}
 
         <nav className="mt-4 grid grid-cols-3 gap-2 text-xs font-medium sm:grid-cols-6 sm:text-sm">

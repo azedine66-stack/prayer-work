@@ -9,6 +9,8 @@ window.HIJRI = {
     // source : خطبة الجمعة « خطبة ليوم 11 جمادى الأولى 1448هـ الموافق لـ 23 أكتوبر 2026م »
     { debut: '2026-10-13', mois: 5, annee: 1448, duree: 29 },
     // source : annonce du Ministère « فاتح جمادى الآخرة 1448هـ : الأربعاء 11 نونبر 2026م » (جمادى الأولى = 29 jours)
-    { debut: '2026-11-11', mois: 6, annee: 1448, duree: null }
+    { debut: '2026-11-11', mois: 6, annee: 1448, duree: 30 },
+    // source : annonce du Ministère « فاتح رجب 1448 هـ : الجمعة 11 دجنبر 2026م » (جمادى الآخرة = 30 jours)
+    { debut: '2026-12-11', mois: 7, annee: 1448, duree: null }
   ]
 };
