@@ -237,7 +237,7 @@ export default function App() {
             <div className="flex items-center gap-2">
               <label className="min-w-[10ch] flex-1">
                 <span className="sr-only">{t('set.city')} ({cities.length})</span>
-                <select autoFocus aria-label={`${t('set.city')} (${cities.length})`} title={`${t('set.city')} (${cities.length})`} className={`min-w-[10ch] w-full cursor-pointer rounded-xl px-4 py-2 text-center text-lg font-bold shadow-sm sm:text-xl ${th.accent}`} value={s.ville} onChange={(event) => setS({ ...s, ville: event.target.value })}>
+                <select autoFocus aria-label={`${t('set.city')} (${cities.length})`} title={`${t('set.city')} (${cities.length})`} className={`min-w-[10ch] w-full cursor-pointer rounded-xl px-4 py-2 text-center text-xs font-bold shadow-sm sm:text-xs ${th.accent}`} value={s.ville} onChange={(event) => setS({ ...s, ville: event.target.value })}>
                   {cities.map((candidate) => <option key={candidate.id} value={candidate.id}>{cityLabel(candidate, s.lang)}</option>)}
                 </select>
               </label>
@@ -276,7 +276,7 @@ export default function App() {
               </svg>
               <div className="clock-panel__digital">
                 <p dir="ltr" className="whitespace-nowrap font-mono text-2xl font-black tracking-wider">{digitalClock}</p>
-                <p className="mt-1 break-all text-xs font-semibold opacity-75">{zoneLabel} · {s.tz}{zoneOffset ? ` (${zoneOffset})` : ''}</p>
+                <p className="mt-1 break-all text-xs font-medium opacity-85">{zoneLabel} · {s.tz}{zoneOffset ? ` (${zoneOffset})` : ''}</p>
               </div>
             </div>
 			
