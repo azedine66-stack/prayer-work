@@ -5,7 +5,7 @@ import { PRAYER_TIME_KEYS, type PrayerTimeAdjustments } from './types';
 export interface Settings {
   ville: string;
   theme: keyof typeof THEMES;
-  fontFamily: 'serif' | 'system' | 'amiri';
+  fontFamily: 'system' | 'serif' | 'amiri';
   tz: string;
   hour12: boolean;
   adhan: boolean;
@@ -62,16 +62,27 @@ export const ADHANS = [
 const SETTINGS_VERSION = 3;
 
 const DEFAULTS: Settings = {
-  ville: '58', theme: 'brunOr', fontFamily: 'serif', tz: 'Africa/Casablanca', hour12: false,
-  adhan: true, adhanSrc: ADHANS[0].src, notif: true, preAlertMin: 0, bgOverlay: 45, bgPreset: 'none', version: SETTINGS_VERSION, lang: 'fr', prayerSource: 'HABOUS', hijriAdjustment: 0, prayerTimeAdjustments: { fajr: 0, sunrise: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0 }, textSize: 100, layoutSpacing: 100, pageBodyWidth: 80, madhhab: 'SHAFI', invocationSources: [], localInvocationPriority: false, invocationRules: Object.fromEntries(['{}','[]','quotes','french'].map(k => [k,{size:100,color:'#334155',font:'serif'}])), scrollEnabled: false, scrollDirection: 'vertical', scrollSpeed: 30, invocationChangeEnabled: false, invocationChangeInterval: 1, invocationChangeUnit: 'minutes', radioAutoplay: true, radioBehavior: 'manual', radioEffect: 'none', reciter: 'ar.alafasy', translation: 'fr.hamidullah', quranAutoplay: false, quranRepeat: false,
+  ville: '58', theme: 'brunOr', fontFamily: 'system', tz: 'Africa/Casablanca', hour12: false,
+  adhan: true, adhanSrc: ADHANS[0].src, notif: true, preAlertMin: 5, bgOverlay: 45, bgPreset: 'none', version: SETTINGS_VERSION, lang: 'fr', prayerSource: 'HABOUS', hijriAdjustment: 0, prayerTimeAdjustments: { fajr: 0, sunrise: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0 }, textSize: 100, layoutSpacing: 100, pageBodyWidth: 80, madhhab: 'SHAFI', invocationSources: [], localInvocationPriority: false, invocationRules: Object.fromEntries(['{}','[]','quotes','french'].map(k => [k,{size:120,color:'#334155',font:'serif'}])), scrollEnabled: false, scrollDirection: 'vertical', scrollSpeed: 30, invocationChangeEnabled: true, invocationChangeInterval: 15, invocationChangeUnit: 'minutes', radioAutoplay: true, radioBehavior: 'remember', radioEffect: 'light', reciter: 'ar.alafasy', translation: 'fr.hamidullah', quranAutoplay: false, quranRepeat: false,
 };
+
+type DisplayDefaults = Pick<Settings, 'textSize' | 'layoutSpacing' | 'pageBodyWidth'>;
+
+function getDisplayDefaults(): DisplayDefaults {
+  const userAgent = typeof navigator === 'undefined' ? '' : navigator.userAgent;
+  const isSmartphone = /iPhone|iPod|Android.*Mobile|Windows Phone|IEMobile|BlackBerry|Opera Mini/i.test(userAgent);
+  return isSmartphone
+    ? { textSize: 90, layoutSpacing: 90, pageBodyWidth: 90 }
+    : { textSize: 100, layoutSpacing: 100, pageBodyWidth: 80 };
+}
 
 export function useSettings(): [Settings, (s: Settings) => void] {
   const [s, set] = useState<Settings>(() => {
+    const displayDefaults = getDisplayDefaults();
     try {
       const raw = localStorage.getItem('settings');
       const saved = JSON.parse(raw ?? '{}');
-      const merged: Settings = { ...DEFAULTS, ...saved };
+      const merged: Settings = { ...DEFAULTS, ...saved, ...displayDefaults };
       merged.prayerTimeAdjustments = { ...DEFAULTS.prayerTimeAdjustments };
       for (const key of PRAYER_TIME_KEYS) {
         const value = Number(saved.prayerTimeAdjustments?.[key]);
@@ -91,11 +102,11 @@ export function useSettings(): [Settings, (s: Settings) => void] {
       }
       merged.invocationSources ??= []; merged.localInvocationPriority ??= false; merged.invocationRules ??= DEFAULTS.invocationRules;
       merged.fontFamily ??= 'serif';
-      merged.textSize ??= 100; merged.layoutSpacing ??= 100; merged.pageBodyWidth ??= 80; merged.madhhab ??= 'SHAFI'; merged.scrollEnabled ??= false; merged.scrollDirection ??= 'vertical'; merged.scrollSpeed ??= 30;
+      merged.textSize ??= displayDefaults.textSize; merged.layoutSpacing ??= displayDefaults.layoutSpacing; merged.pageBodyWidth ??= displayDefaults.pageBodyWidth; merged.madhhab ??= 'SHAFI'; merged.scrollEnabled ??= false; merged.scrollDirection ??= 'vertical'; merged.scrollSpeed ??= 30;
       merged.invocationChangeEnabled ??= false; merged.invocationChangeInterval ??= 1; merged.invocationChangeUnit ??= 'minutes';
       merged.radioAutoplay ??= false; merged.radioBehavior ??= 'manual'; merged.radioEffect ??= 'none'; merged.reciter ||= 'ar.alafasy'; merged.translation ||= 'fr.hamidullah'; merged.quranAutoplay ??= false; merged.quranRepeat ??= false;
       return merged;
-    } catch { return DEFAULTS; }
+    } catch { return { ...DEFAULTS, ...displayDefaults }; }
   });
   const save = (n: Settings) => { set(n); localStorage.setItem('settings', JSON.stringify(n)); };
   return [s, save];

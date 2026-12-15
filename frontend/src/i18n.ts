@@ -102,7 +102,7 @@ const D: Record<string, [string, string, string]> = {
   'set.city': ['Ville', 'City', 'المدينة'],
   'set.prayerSource': ['Source des horaires', 'Prayer-time source', 'مصدر أوقات الصلاة'],
   'set.prayerSourceInfo': ['AlAdhan · méthode Maroc 21.', 'AlAdhan · Morocco method 21.', 'AlAdhan · طريقة المغرب 21.'],
-  'set.habousOfficial': ['Conformité aux horaires officiels du ministère des Habous', 'Official Ministry of Habous prayer times', 'مطابقة مواقيت الصلاة الرسمية لوزارة الأوقاف'],
+  'set.habousOfficial': ['Horaires officiels du ministère des Habous', 'Official Ministry of Habous prayer times', 'مواقيت الصلاة الرسمية لوزارة الأوقاف'],
   'set.habousInfo': ['Utilise les fichiers mensuels officiels importés localement. Si le mois ou la ville n’est pas disponible, consultez AlAdhan ou importez le fichier Habous correspondant.', 'Uses locally imported official monthly files. If the month or city is unavailable, use AlAdhan or import the matching Habous file.', 'يستخدم الملفات الشهرية الرسمية المستوردة محلياً. إذا لم يتوفر الشهر أو المدينة، يرجى استيراد ملف الأوقاف المناسب أو اختيار العذان.'],
   'set.hijriAdjustment': ['Correction de la date hijri', 'Hijri date adjustment', 'تعديل التاريخ الهجري'],
   'set.prayerTimeAdjustments': ['Correction des horaires', 'Prayer time adjustments', 'تصحيح أوقات الصلاة'],
