@@ -10,6 +10,7 @@ import {
   learnHijriOffset, secsInTz, toSecs, weekdayName,
 } from './time';
 import { PRAYER_TIME_KEYS, type City, type PrayerTimeKey, type PrayerTimes } from './types';
+import { formatAlarmMessage, formatClockAnnouncement, getClockTime, getInstalledVoices, speakText } from './voice';
 import WeatherPanel, { usePrayerTemperatureMap } from './Weather';
 
 const QuranReader = lazy(() => import('./Quran'));
@@ -73,6 +74,14 @@ export default function App() {
   const [cities, setCities] = useState(CITIES);
   const audioRef = useRef<HTMLAudioElement>(null);
   const fired = useRef(new Set<string>());
+  const spokenEvents = useRef(new Set<string>());
+
+  const say = useCallback((text: string) => {
+    const supported = speakText(text, {
+      lang: s.lang, voiceURI: s.speechVoiceURI, rate: s.speechRate, pitch: s.speechPitch, volume: s.speechVolume,
+    }, () => setBanner(t('set.speechError')));
+    if (!supported) setBanner(t('set.speechUnavailable'));
+  }, [s.lang, s.speechVoiceURI, s.speechRate, s.speechPitch, s.speechVolume]);
 
   // Langue : attributs du document (sens de lecture, titre)
   useEffect(() => {
@@ -105,6 +114,35 @@ export default function App() {
     const id = setInterval(() => setNow({ secs: secsInTz(s.tz), date: dateKeyInTz(s.tz) }), 1000);
     return () => clearInterval(id);
   }, [s.tz]);
+
+  useEffect(() => {
+    const minute = Math.floor(now.secs / 60);
+    const hour = Math.floor(now.secs / 3600);
+    const minuteOfHour = Math.floor((now.secs % 3600) / 60);
+    const hhmm = `${String(hour).padStart(2, '0')}:${String(minuteOfHour).padStart(2, '0')}`;
+    if (s.clockSpeakInterval > 0 && now.secs % (s.clockSpeakInterval * 60) === 0) {
+      const eventId = `clock-${now.date}-${minute}-${s.clockSpeakInterval}`;
+      if (!spokenEvents.current.has(eventId)) {
+        spokenEvents.current.add(eventId);
+        const time = getClockTime(new Date(), s.tz, s.lang);
+        say(formatClockAnnouncement(s.clockSpeakMessage.trim() || t('clock.defaultTemplate'), time));
+      }
+    }
+
+    if (!s.alarmEnabled || now.secs % 60 !== 0 || s.alarmTime !== hhmm) return;
+    const weekday = new Date(`${now.date}T00:00:00Z`).getUTCDay();
+    const alarmIsDue = s.alarmRepeat === 'once'
+      ? s.alarmDate === now.date
+      : s.alarmRepeat === 'daily' || s.alarmWeekday === weekday;
+    if (!alarmIsDue) return;
+
+    const eventId = `alarm-${now.date}-${s.alarmTime}`;
+    if (spokenEvents.current.has(eventId)) return;
+    spokenEvents.current.add(eventId);
+    const time = getClockTime(new Date(), s.tz, s.lang);
+    say(formatAlarmMessage(s.alarmMessage.trim() || t('set.alarmTestFallback'), time));
+    if (s.alarmRepeat === 'once') setS({ ...s, alarmEnabled: false });
+  }, [now, s, say, setS]);
 
   // Appel API (loading / erreur)
   const load = useCallback(async (signal?: AbortSignal) => {
@@ -266,14 +304,17 @@ export default function App() {
               <p title={hijriOfficial ? undefined : t('hijri.calculated')} className={`w-full rounded-xl px-3 py-2 text-center shadow-sm ${th.card} ${th.muted}`}>{hijriText}</p>
             </div>
             <div className={`clock-panel w-full rounded-2xl p-6 text-center shadow ${th.accent}`}>
-              <svg viewBox="0 0 100 100" className="clock-panel__face" role="img" aria-label={digitalClock}>
-                <circle cx="50" cy="50" r="46" fill="none" stroke="currentColor" strokeWidth="2" />
-                {Array.from({ length: 60 }, (_, tick) => <line key={tick} x1="50" y1={tick % 5 === 0 ? 7 : 9} x2="50" y2="13" stroke="currentColor" strokeWidth={tick % 5 === 0 ? 1.5 : 0.7} transform={`rotate(${tick * 6} 50 50)`} />)}
-                <line x1="50" y1="51" x2="50" y2="31" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" transform={`rotate(${hourAngle} 50 50)`} />
-                <line x1="50" y1="51" x2="50" y2="19" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" transform={`rotate(${minuteAngle} 50 50)`} />
-                <line x1="50" y1="55" x2="50" y2="12" stroke="#ef4444" strokeWidth="1" strokeLinecap="round" transform={`rotate(${secondAngle} 50 50)`} />
-                <circle cx="50" cy="50" r="2.7" fill="#ef4444" />
-              </svg>
+              <button type="button" className="clock-panel__face" aria-label={t('clock.speak')} title={t('clock.speak')}
+                      onClick={() => say(formatClockAnnouncement(s.clockSpeakMessage.trim() || t('clock.defaultTemplate'), getClockTime(new Date(), s.tz, s.lang)))}>
+                <svg viewBox="0 0 100 100" className="h-full w-full" aria-hidden="true">
+                  <circle cx="50" cy="50" r="46" fill="none" stroke="currentColor" strokeWidth="2" />
+                  {Array.from({ length: 60 }, (_, tick) => <line key={tick} x1="50" y1={tick % 5 === 0 ? 7 : 9} x2="50" y2="13" stroke="currentColor" strokeWidth={tick % 5 === 0 ? 1.5 : 0.7} transform={`rotate(${tick * 6} 50 50)`} />)}
+                  <line x1="50" y1="51" x2="50" y2="31" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" transform={`rotate(${hourAngle} 50 50)`} />
+                  <line x1="50" y1="51" x2="50" y2="19" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" transform={`rotate(${minuteAngle} 50 50)`} />
+                  <line x1="50" y1="55" x2="50" y2="12" stroke="#ef4444" strokeWidth="1" strokeLinecap="round" transform={`rotate(${secondAngle} 50 50)`} />
+                  <circle cx="50" cy="50" r="2.7" fill="#ef4444" />
+                </svg>
+              </button>
               <div className="clock-panel__digital">
                 <p dir="ltr" className="whitespace-nowrap font-mono text-2xl font-black tracking-wider">{digitalClock}</p>
                 <p className="mt-1 break-all text-xs font-medium opacity-85">{zoneLabel} · {s.tz}{zoneOffset ? ` (${zoneOffset})` : ''}</p>
@@ -441,8 +482,18 @@ function SettingsPanel({ s, setS, audio, cities, bg, setBg, onClose }: {
   const [detected, setDetected] = useState<string | null>(null);
   const [bgMsg, setBgMsg] = useState<string | null>(null);
   const [invocationUrl, setInvocationUrl] = useState('');
+  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>(getInstalledVoices);
+  const [speechStatus, setSpeechStatus] = useState<string | null>(null);
 //  const [invocationUrl, setInvocationUrl] = useState('');
   const upd = (p: Partial<Settings>) => setS({ ...s, ...p });
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    const refreshVoices = () => setVoices(getInstalledVoices());
+    refreshVoices();
+    window.speechSynthesis.addEventListener('voiceschanged', refreshVoices);
+    return () => window.speechSynthesis.removeEventListener('voiceschanged', refreshVoices);
+  }, []);
 
   // Fond intégré (ou aucun) : remplace une éventuelle image importée
   const pickPreset = (p: Preset | null) => {
@@ -476,6 +527,29 @@ function SettingsPanel({ s, setS, audio, cities, bg, setBg, onClose }: {
 
   const testAudio = () => { if (audio.current) { audio.current.currentTime = 0; audio.current.play().catch(() => alert(t('set.audioMissing'))); } };
   const stopAudio = () => audio.current?.pause();
+  const runSpeechTest = (text: string) => {
+    const supported = speakText(text, {
+      lang: s.lang, voiceURI: s.speechVoiceURI, rate: s.speechRate, pitch: s.speechPitch, volume: s.speechVolume,
+    }, () => setSpeechStatus(t('set.speechError')));
+    setSpeechStatus(supported ? null : t('set.speechUnavailable'));
+  };
+  const testClockSpeech = () => {
+    const time = getClockTime(new Date(), s.tz, s.lang);
+    runSpeechTest(formatClockAnnouncement(s.clockSpeakMessage.trim() || t('clock.defaultTemplate'), time));
+  };
+  const testAlarmSpeech = () => {
+    const time = getClockTime(new Date(), s.tz, s.lang);
+    runSpeechTest(formatAlarmMessage(s.alarmMessage.trim() || t('set.alarmTestFallback'), time));
+  };
+  const stopSpeech = () => {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel();
+  };
+  const speechSupported = typeof window !== 'undefined' && 'speechSynthesis' in window;
+  const speechLocale = s.lang === 'ar' ? 'ar-MA' : s.lang === 'en' ? 'en-GB' : 'fr-FR';
+  const alarmDays = Array.from({ length: 7 }, (_, day) => ({
+    day,
+    label: new Intl.DateTimeFormat(speechLocale, { weekday: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2026, 0, 4 + day))),
+  }));
 
   const toggleNotif = async (on: boolean) => {
     if (on && 'Notification' in window && (await Notification.requestPermission()) !== 'granted') return;
@@ -571,6 +645,74 @@ function SettingsPanel({ s, setS, audio, cities, bg, setBg, onClose }: {
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={s.hour12} onChange={(e) => upd({ hour12: e.target.checked })} /> {t('set.hour12')}</label>
 
         <label className="block text-sm">École juridique<select className={field} value={s.madhhab} onChange={e=>upd({madhhab:e.target.value as Settings['madhhab']})}><option value="SHAFI">Standard (Shafi)</option><option value="HANAFI">Hanafi</option></select></label>
+        </details>
+        <details className="rounded-xl border bg-white p-3">
+          <summary className="cursor-pointer font-semibold">{t('set.voiceClockTitle')}</summary>
+          <p className="mt-2 text-xs text-slate-600">{t('set.voiceAvailabilityHint')}</p>
+          <label className="mt-2 block text-sm font-medium">{t('set.clockInterval')}
+            <select className={field} value={s.clockSpeakInterval} onChange={e=>upd({clockSpeakInterval:Number(e.target.value) as Settings['clockSpeakInterval']})}>
+              <option value={0}>{t('set.clockOff')}</option>
+              <option value={15}>{t('set.clock15')}</option>
+              <option value={30}>{t('set.clock30')}</option>
+              <option value={60}>{t('set.clock60')}</option>
+            </select>
+          </label>
+          <label className="mt-2 block text-sm font-medium">{t('set.clockMessage')}
+            <textarea className={field} rows={2} value={s.clockSpeakMessage} placeholder={t('clock.defaultTemplate')} onChange={e=>upd({clockSpeakMessage:e.target.value})}/>
+          </label>
+          <p className="text-xs text-slate-600">{t('set.clockMessageHint')}</p>
+
+          <label className="mt-2 block text-sm font-medium">{t('set.speechVoice')}
+            <select className={field} value={voices.some(voice=>voice.voiceURI===s.speechVoiceURI)?s.speechVoiceURI:''} onChange={e=>upd({speechVoiceURI:e.target.value})}>
+              <option value="">{t('set.speechDefaultVoice')}</option>
+              {voices.map(voice=><option key={voice.voiceURI} value={voice.voiceURI}>{voice.name} ({voice.lang})</option>)}
+            </select>
+          </label>
+          <label className="mt-2 block text-sm">{t('set.speechRate')} · {s.speechRate.toFixed(1)}
+            <input type="range" min="0.5" max="2" step="0.1" value={s.speechRate} className="w-full" onChange={e=>upd({speechRate:Number(e.target.value)})}/>
+          </label>
+          <label className="block text-sm">{t('set.speechPitch')} · {s.speechPitch.toFixed(1)}
+            <input type="range" min="0" max="2" step="0.1" value={s.speechPitch} className="w-full" onChange={e=>upd({speechPitch:Number(e.target.value)})}/>
+          </label>
+          <label className="block text-sm">{t('set.speechVolume')} · {Math.round(s.speechVolume * 100)}%
+            <input type="range" min="0" max="1" step="0.05" value={s.speechVolume} className="w-full" onChange={e=>upd({speechVolume:Number(e.target.value)})}/>
+          </label>
+          <div className="mt-2 flex gap-2">
+            <button type="button" onClick={testClockSpeech} className="flex-1 rounded-lg bg-slate-800 p-2 text-sm text-white">{t('set.testClock')}</button>
+            <button type="button" onClick={stopSpeech} className="rounded-lg border border-slate-300 bg-white p-2 text-sm">{t('set.stopSpeech')}</button>
+          </div>
+          {!speechSupported && <p role="status" className="mt-2 text-sm text-red-700">{t('set.speechUnavailable')}</p>}
+          {speechStatus && <p role="status" className="mt-2 text-sm text-red-700">{speechStatus}</p>}
+
+          <div className="mt-4 border-t pt-3">
+            <label className="flex items-center gap-2 text-sm font-medium">
+              <input type="checkbox" checked={s.alarmEnabled} onChange={e=>upd({alarmEnabled:e.target.checked})}/>
+              {t('set.alarmEnabled')}
+            </label>
+            <label className="mt-2 block text-sm font-medium">{t('set.alarmRepeat')}
+              <select className={field} value={s.alarmRepeat} onChange={e=>upd({alarmRepeat:e.target.value as Settings['alarmRepeat']})}>
+                <option value="once">{t('set.alarmOnce')}</option>
+                <option value="daily">{t('set.alarmDaily')}</option>
+                <option value="weekly">{t('set.alarmWeekly')}</option>
+              </select>
+            </label>
+            {s.alarmRepeat === 'once' && <label className="mt-2 block text-sm font-medium">{t('set.alarmDate')}
+              <input type="date" min={dateKeyInTz(s.tz)} className={field} value={s.alarmDate} onChange={e=>upd({alarmDate:e.target.value})}/>
+            </label>}
+            {s.alarmRepeat === 'weekly' && <label className="mt-2 block text-sm font-medium">{t('set.alarmWeekday')}
+              <select className={field} value={s.alarmWeekday} onChange={e=>upd({alarmWeekday:Number(e.target.value)})}>
+                {alarmDays.map(({day,label})=><option key={day} value={day}>{label}</option>)}
+              </select>
+            </label>}
+            <label className="mt-2 block text-sm font-medium">{t('set.alarmTime')}
+              <input type="time" className={field} value={s.alarmTime} onChange={e=>upd({alarmTime:e.target.value})}/>
+            </label>
+            <label className="mt-2 block text-sm font-medium">{t('set.alarmMessage')}
+              <textarea className={field} rows={2} value={s.alarmMessage} placeholder={t('set.alarmTestFallback')} onChange={e=>upd({alarmMessage:e.target.value})}/>
+            </label>
+            <p className="text-xs text-slate-600">{t('set.alarmMessageHint')}</p>
+            <button type="button" onClick={testAlarmSpeech} className="mt-2 w-full rounded-lg bg-slate-800 p-2 text-sm text-white">{t('set.testAlarm')}</button>
+          </div>
         </details>
         <details className="rounded-xl border bg-white p-3"><summary className="cursor-pointer font-semibold">Radio</summary><p className="text-xs opacity-70">Radio Mohammed VI du Saint Coran</p><label className="flex gap-2"><input type="checkbox" checked={s.radioAutoplay} onChange={e=>upd({radioAutoplay:e.target.checked})}/>{t('set.radioAutoplay')}</label><label>{t('set.radioBehavior')}<select className={field} value={s.radioBehavior} onChange={e=>upd({radioBehavior:e.target.value as Settings['radioBehavior']})}><option value="manual">{t('set.radioStop')}</option><option value="remember">{t('set.radioContinue')}</option></select></label><label>{t('set.radioEffect')}<select className={field} value={s.radioEffect} onChange={e=>upd({radioEffect:e.target.value as Settings['radioEffect']})}><option value="none">{t('set.radioEffectNone')}</option><option value="laser">{t('set.radioEffectLaser')}</option><option value="frosted">{t('set.radioEffectFrosted')}</option><option value="light">{t('set.radioEffectLight')}</option><option value="aurora">{t('set.radioEffectAurora')}</option></select></label></details>
         <details className="rounded-xl border bg-white p-3"><summary className="cursor-pointer font-semibold">Invocations / الأدعية</summary>

@@ -39,6 +39,18 @@ export interface Settings {
   translation: string;
   quranAutoplay: boolean;
   quranRepeat: boolean;
+  clockSpeakInterval: 0 | 15 | 30 | 60;
+  clockSpeakMessage: string;
+  speechVoiceURI: string;
+  speechRate: number;
+  speechPitch: number;
+  speechVolume: number;
+  alarmEnabled: boolean;
+  alarmRepeat: 'once' | 'daily' | 'weekly';
+  alarmDate: string;
+  alarmTime: string;
+  alarmWeekday: number;
+  alarmMessage: string;
 }
 
 export const THEMES = {
@@ -59,11 +71,13 @@ export const ADHANS = [
 
 // v2 : l'adhan par défaut devient Takbir ; appliqué une seule fois aux réglages déjà enregistrés.
 // Pour une future migration unique, incrémenter ce numéro et ajouter son traitement dans useSettings.
-const SETTINGS_VERSION = 3;
+const SETTINGS_VERSION = 4;
 
 const DEFAULTS: Settings = {
   ville: '58', theme: 'brunOr', fontFamily: 'system', tz: 'Africa/Casablanca', hour12: false,
-  adhan: true, adhanSrc: ADHANS[0].src, notif: true, preAlertMin: 5, bgOverlay: 45, bgPreset: 'none', version: SETTINGS_VERSION, lang: 'fr', prayerSource: 'HABOUS', hijriAdjustment: 0, prayerTimeAdjustments: { fajr: 0, sunrise: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0 }, textSize: 100, layoutSpacing: 100, pageBodyWidth: 80, madhhab: 'SHAFI', invocationSources: [], localInvocationPriority: false, invocationRules: Object.fromEntries(['{}','[]','quotes','french'].map(k => [k,{size:120,color:'#334155',font:'serif'}])), scrollEnabled: false, scrollDirection: 'vertical', scrollSpeed: 30, invocationChangeEnabled: true, invocationChangeInterval: 15, invocationChangeUnit: 'minutes', radioAutoplay: true, radioBehavior: 'remember', radioEffect: 'light', reciter: 'ar.alafasy', translation: 'fr.hamidullah', quranAutoplay: false, quranRepeat: false,
+  adhan: true, adhanSrc: ADHANS[0].src, notif: true, preAlertMin: 5, bgOverlay: 45, bgPreset: 'none', version: SETTINGS_VERSION, lang: 'fr', prayerSource: 'HABOUS', hijriAdjustment: 0, prayerTimeAdjustments: { fajr: 0, sunrise: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0 }, textSize: 100, layoutSpacing: 100, pageBodyWidth: 80, madhhab: 'SHAFI', invocationSources: [], localInvocationPriority: false, invocationRules: Object.fromEntries(['{}','[]','quotes','french'].map(k => [k,{size:120,color:'#334155',font:'serif'}])), scrollEnabled: false, scrollDirection: 'vertical', scrollSpeed: 30, invocationChangeEnabled: true, invocationChangeInterval: 15,   invocationChangeUnit: 'minutes', radioAutoplay: true, radioBehavior: 'remember', radioEffect: 'light', reciter: 'ar.alafasy', translation: 'fr.hamidullah', quranAutoplay: false, quranRepeat: false,
+  clockSpeakInterval: 0, clockSpeakMessage: '', speechVoiceURI: '', speechRate: 1, speechPitch: 1, speechVolume: 1,
+  alarmEnabled: false, alarmRepeat: 'once', alarmDate: '', alarmTime: '08:00', alarmWeekday: 1, alarmMessage: '',
 };
 
 type DisplayDefaults = Pick<Settings, 'textSize' | 'layoutSpacing' | 'pageBodyWidth'>;
@@ -83,6 +97,7 @@ export function useSettings(): [Settings, (s: Settings) => void] {
       const raw = localStorage.getItem('settings');
       const saved = JSON.parse(raw ?? '{}');
       const merged: Settings = { ...DEFAULTS, ...saved, ...displayDefaults };
+      merged.alarmDate ||= new Intl.DateTimeFormat('en-CA', { timeZone: merged.tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
       merged.prayerTimeAdjustments = { ...DEFAULTS.prayerTimeAdjustments };
       for (const key of PRAYER_TIME_KEYS) {
         const value = Number(saved.prayerTimeAdjustments?.[key]);
@@ -95,8 +110,9 @@ export function useSettings(): [Settings, (s: Settings) => void] {
       } catch { /* Keep the defaults if old Quran preferences are malformed. */ }
       // Utilisateurs existants : français (comme avant) ; nouveaux utilisateurs : langue du navigateur
       if (!saved.lang) merged.lang = raw ? 'fr' : detectLang();
-      if ((saved.version ?? 1) < SETTINGS_VERSION) {   // migration unique
-        merged.adhanSrc = ADHANS[0].src;
+      const savedVersion = Number(saved.version ?? 1);
+      if (savedVersion < 3) merged.adhanSrc = ADHANS[0].src;
+      if (savedVersion < SETTINGS_VERSION) {   // migration unique
         merged.version = SETTINGS_VERSION;
         localStorage.setItem('settings', JSON.stringify(merged));
       }
@@ -105,6 +121,8 @@ export function useSettings(): [Settings, (s: Settings) => void] {
       merged.textSize ??= displayDefaults.textSize; merged.layoutSpacing ??= displayDefaults.layoutSpacing; merged.pageBodyWidth ??= displayDefaults.pageBodyWidth; merged.madhhab ??= 'SHAFI'; merged.scrollEnabled ??= false; merged.scrollDirection ??= 'vertical'; merged.scrollSpeed ??= 30;
       merged.invocationChangeEnabled ??= false; merged.invocationChangeInterval ??= 1; merged.invocationChangeUnit ??= 'minutes';
       merged.radioAutoplay ??= false; merged.radioBehavior ??= 'manual'; merged.radioEffect ??= 'none'; merged.reciter ||= 'ar.alafasy'; merged.translation ||= 'fr.hamidullah'; merged.quranAutoplay ??= false; merged.quranRepeat ??= false;
+      merged.clockSpeakInterval ??= 0; merged.clockSpeakMessage ??= ''; merged.speechVoiceURI ??= ''; merged.speechRate ??= 1; merged.speechPitch ??= 1; merged.speechVolume ??= 1;
+      merged.alarmEnabled ??= false; merged.alarmRepeat ??= 'once'; merged.alarmTime ??= '08:00'; merged.alarmWeekday ??= 1; merged.alarmMessage ??= '';
       return merged;
     } catch { return { ...DEFAULTS, ...displayDefaults }; }
   });

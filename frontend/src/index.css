@@ -261,9 +261,13 @@
 }
 
 .clock-panel__face {
+  display: block;
   width: 4rem;
   height: 4rem;
   flex-shrink: 0;
+  padding: 0;
+  color: inherit;
+  cursor: pointer;
 }
 
 .clock-panel__digital {
