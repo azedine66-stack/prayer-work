@@ -71,12 +71,12 @@ export const ADHANS = [
 
 // v2 : l'adhan par défaut devient Takbir ; appliqué une seule fois aux réglages déjà enregistrés.
 // Pour une future migration unique, incrémenter ce numéro et ajouter son traitement dans useSettings.
-const SETTINGS_VERSION = 4;
+const SETTINGS_VERSION = 2;
 
 const DEFAULTS: Settings = {
   ville: '58', theme: 'brunOr', fontFamily: 'system', tz: 'Africa/Casablanca', hour12: false,
   adhan: true, adhanSrc: ADHANS[0].src, notif: true, preAlertMin: 5, bgOverlay: 45, bgPreset: 'none', version: SETTINGS_VERSION, lang: 'fr', prayerSource: 'HABOUS', hijriAdjustment: 0, prayerTimeAdjustments: { fajr: 0, sunrise: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0 }, textSize: 100, layoutSpacing: 100, pageBodyWidth: 80, madhhab: 'SHAFI', invocationSources: [], localInvocationPriority: false, invocationRules: Object.fromEntries(['{}','[]','quotes','french'].map(k => [k,{size:120,color:'#334155',font:'serif'}])), scrollEnabled: false, scrollDirection: 'vertical', scrollSpeed: 30, invocationChangeEnabled: true, invocationChangeInterval: 15,   invocationChangeUnit: 'minutes', radioAutoplay: true, radioBehavior: 'remember', radioEffect: 'light', reciter: 'ar.alafasy', translation: 'fr.hamidullah', quranAutoplay: false, quranRepeat: false,
-  clockSpeakInterval: 0, clockSpeakMessage: '', speechVoiceURI: '', speechRate: 1, speechPitch: 1, speechVolume: 1,
+  clockSpeakInterval: 15, clockSpeakMessage: '', speechVoiceURI: '', speechRate: 1, speechPitch: 1, speechVolume: 1,
   alarmEnabled: false, alarmRepeat: 'once', alarmDate: '', alarmTime: '08:00', alarmWeekday: 1, alarmMessage: '',
 };
 

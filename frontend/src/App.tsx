@@ -305,7 +305,7 @@ export default function App() {
             </div>
             <div className={`clock-panel w-full rounded-2xl p-6 text-center shadow ${th.accent}`}>
               <button type="button" className="clock-panel__face" aria-label={t('clock.speak')} title={t('clock.speak')}
-                      onClick={() => say(formatClockAnnouncement(s.clockSpeakMessage.trim() || t('clock.defaultTemplate'), getClockTime(new Date(), s.tz, s.lang)))}>
+                      onClick={() => say(formatClockAnnouncement(s.clockSpeakMessage.trim() || t('clock.defaultTemplate'), getClockTime(new Date(), s.tz, s.lang)))}>⏰🗣️
                 <svg viewBox="0 0 100 100" className="h-full w-full" aria-hidden="true">
                   <circle cx="50" cy="50" r="46" fill="none" stroke="currentColor" strokeWidth="2" />
                   {Array.from({ length: 60 }, (_, tick) => <line key={tick} x1="50" y1={tick % 5 === 0 ? 7 : 9} x2="50" y2="13" stroke="currentColor" strokeWidth={tick % 5 === 0 ? 1.5 : 0.7} transform={`rotate(${tick * 6} 50 50)`} />)}

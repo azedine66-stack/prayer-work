@@ -255,15 +255,15 @@
   justify-content: center;
   gap: 1rem;
   min-width: 0;
-  padding: 0.50rem 1rem;  
+  padding: 2.0rem 1rem;  
   margin: 1.0rem auto;
   width: 100%;
 }
 
 .clock-panel__face {
   display: block;
-  width: 4rem;
-  height: 4rem;
+  width: 5rem;
+  height: 5rem;
   flex-shrink: 0;
   padding: 0;
   color: inherit;
