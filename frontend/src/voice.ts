@@ -28,6 +28,10 @@ export function getClockTime(date: Date, timeZone: string, lang: Lang): string {
   if (hour === 0 && minute === 0) return lang === 'fr' ? 'minuit pile' : lang === 'en' ? 'midnight sharp' : 'منتصف الليل تمامًا';
 
   if (lang === 'fr') {
+    if (hour === 0 || hour === 12) {
+      const base = hour === 0 ? 'minuit' : 'midi';
+      return `${base} ${minute} minute${minute === 1 ? '' : 's'}`;
+    }
     return `${hour} heure${hour === 1 ? '' : 's'}${minute === 0 ? ' pile' : ` ${minute}`}`;
   }
   if (lang === 'en') {
