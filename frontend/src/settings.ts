@@ -71,7 +71,7 @@ export const ADHANS = [
 
 // v2 : l'adhan par défaut devient Takbir ; appliqué une seule fois aux réglages déjà enregistrés.
 // Pour une future migration unique, incrémenter ce numéro et ajouter son traitement dans useSettings.
-const SETTINGS_VERSION = 2;
+const SETTINGS_VERSION = 4;
 
 const DEFAULTS: Settings = {
   ville: '58', theme: 'brunOr', fontFamily: 'system', tz: 'Africa/Casablanca', hour12: false,
