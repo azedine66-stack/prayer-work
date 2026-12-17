@@ -734,7 +734,7 @@ function SettingsPanel({ s, setS, audio, cities, bg, setBg, onClose }: {
           <div className="overflow-hidden rounded bg-emerald-50 p-3"><strong>Aperçu</strong><InvocationScroll enabled={s.scrollEnabled} direction={s.scrollDirection} speed={s.scrollSpeed}><p className="mt-1 text-base">دعاء: <span style={{fontSize:`${s.invocationRules['{}']?.size??100}%`,color:s.invocationRules['{}']?.color,fontFamily:s.invocationRules['{}']?.font}}>{'{'}اللهم اغفر لنا{'}'}</span> <span style={{fontSize:`${s.invocationRules['[]']?.size??100}%`,color:s.invocationRules['[]']?.color,fontFamily:s.invocationRules['[]']?.font}}>[واجعلنا من الصالحين]</span> <span style={{fontSize:`${s.invocationRules.quotes?.size??100}%`,color:s.invocationRules.quotes?.color,fontFamily:s.invocationRules.quotes?.font}}>&quot;آمين&quot;</span> <span style={{fontSize:`${s.invocationRules.french?.size??100}%`,color:s.invocationRules.french?.color,fontFamily:s.invocationRules.french?.font}}>«يا رب»</span></p></InvocationScroll></div>
         </details>
         <details className="rounded-xl border bg-white p-3"><summary className="cursor-pointer font-semibold">Coran · Quran · القرآن</summary><label className="block">Récitant<select className={field} value={s.reciter} onChange={e=>upd({reciter:e.target.value})}><option value="ar.alafasy">Mishary Alafasy</option><option value="ar.husary">Mahmoud Al-Husary</option><option value="ar.abdulsamad">Abdul Basit Abdul Samad</option><option value="ar.mahermuaiqly">Maher Al Muaiqly</option></select></label><label className="block">Traduction<select className={field} value={s.translation} onChange={e=>upd({translation:e.target.value})}><option value="fr.hamidullah">Français · Hamidullah</option><option value="en.sahih">English · Sahih International</option></select></label><label className="flex gap-2"><input type="checkbox" checked={s.quranAutoplay} onChange={e=>upd({quranAutoplay:e.target.checked})}/>Lecture automatique</label><label className="flex gap-2"><input type="checkbox" checked={s.quranRepeat} onChange={e=>upd({quranRepeat:e.target.checked})}/>Répéter la lecture</label></details>
-        <details className="rounded-xl border bg-white p-3"><summary className="cursor-pointer font-semibold">Données et confidentialité</summary><button className="mt-2 rounded border p-2" onClick={()=>{localStorage.removeItem('settings');location.reload();}}>Réinitialiser paramètres</button></details>
+
         <details className="rounded-xl border bg-white p-3"><summary className="cursor-pointer font-semibold">Thème et arrière-plan</summary>
         <label className="block text-sm font-medium">{t('set.theme')}
           <select className={field} value={s.theme} onChange={(e) => upd({ theme: e.target.value as Settings['theme'] })}>
@@ -785,7 +785,6 @@ function SettingsPanel({ s, setS, audio, cities, bg, setBg, onClose }: {
           )}
         </div>
 
-
         </details>
         <details className="rounded-xl border bg-white p-3"><summary className="cursor-pointer font-semibold">Adhan et notifications</summary>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={s.adhan} onChange={(e) => upd({ adhan: e.target.checked })} /> {t('set.adhan')}</label>
@@ -805,6 +804,7 @@ function SettingsPanel({ s, setS, audio, cities, bg, setBg, onClose }: {
           </select>
         </label>
         </details>
+        <details className="rounded-xl border bg-white p-3"><summary className="cursor-pointer font-semibold">Données et confidentialité</summary><button className="mt-2 rounded border p-2" onClick={()=>{localStorage.removeItem('settings');location.reload();}}>Réinitialiser paramètres</button></details>		
       </aside>
     </div>
   );
