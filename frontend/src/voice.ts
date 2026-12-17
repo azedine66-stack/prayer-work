@@ -18,19 +18,20 @@ export function getInstalledVoices(): SpeechSynthesisVoice[] {
 
 export function getClockTime(date: Date, timeZone: string, lang: Lang): string {
   const parts = new Intl.DateTimeFormat('en-GB', {
-    timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+    timeZone, hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
   }).formatToParts(date);
   const part = (type: string) => Number(parts.find((item) => item.type === type)?.value);
   const hour = part('hour');
   const minute = part('minute');
-
+ const seconde = part('second');
+ 
   if (hour === 12 && minute === 0) return lang === 'fr' ? 'midi pile' : lang === 'en' ? 'noon sharp' : 'الظهر تمامًا';
   if (hour === 0 && minute === 0) return lang === 'fr' ? 'minuit pile' : lang === 'en' ? 'midnight sharp' : 'منتصف الليل تمامًا';
 
   if (lang === 'fr') {
     if (hour === 0 || hour === 12) {
       const base = hour === 0 ? 'minuit' : 'midi';
-      return `${base} ${minute} minute${minute === 1 ? '' : 's'}`;
+      return `${base} ${minute} minute${minute === 1 ? '' : 's'} ${seconde} seconde${seconde === 1 ? '' : 's'}`;
     }
     return `${hour} heure${hour === 1 ? '' : 's'}${minute === 0 ? ' pile' : ` ${minute}`}`;
   }
