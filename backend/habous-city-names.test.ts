@@ -29,3 +29,8 @@ test('all 190 Habous city codes have French and English labels', () => {
     assert.doesNotMatch(names.en, /\p{Script=Arabic}/u, `Arabic English label for Habous city ${code}`);
   }
 });
+
+test('Habous city 30 is labelled Bouskour, not Bouskoura', () => {
+  assert.equal(HABOUS_CITY_NAMES['30']?.fr, 'Bouskour');
+  assert.equal(HABOUS_CITY_NAMES['30']?.en, 'Bouskour');
+});

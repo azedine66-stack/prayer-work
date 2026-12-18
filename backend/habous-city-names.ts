@@ -30,7 +30,7 @@ export const HABOUS_CITY_NAMES: Record<string, HabousCityNames | undefined> = {
   "27": { fr: "Oued laou", en: "Oued laou" },
   "28": { fr: "Bab berred", en: "Bab berred" },
   "29": { fr: "Ouazzan", en: "Ouazzan" },
-  "30": { fr: "Bouskoura", en: "Bouskoura" },
+  "30": { fr: "Bouskour", en: "Bouskour" },
   "31": { fr: "Oujda", en: "Oujda" },
   "32": { fr: "Berkane", en: "Berkane" },
   "33": { fr: "Figuig", en: "Figuig" },

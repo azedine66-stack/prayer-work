@@ -4,6 +4,7 @@ import { CITIES } from './cities';
 import DuaCard, { InvocationScroll } from './Dua';
 import { PRESETS, presetStyle, type Preset } from './backgrounds';
 import { LANGS, isRtl, setLang, t } from './i18n';
+import { matchDetectedCity, normalizeCityName } from './location';
 import { ADHANS, THEMES, useSettings, type Settings } from './settings';
 import {
   adjustPrayerTimes, dateKeyInTz, fmtCountdown, fmtTime, gregLabel, gregLabelOf, hijriLabel, hijriMonthName, hijriYear, adjustedHijriLabel, hijriPartsOf,
@@ -35,14 +36,6 @@ const cityLabel = (c: { name: string; nameFr?: string; nameEn?: string; nameAr?:
 
 const habousMonthLabel = (m: string, lang: string) => {
   const names: Record<string, [string,string,string]> = { 'محرم':['Mouharram','Muharram','محرم'], 'صفر':['Safar','Safar','صفر'], 'ربيع الأول':['Rabi al-awwal','Rabi al-Awwal','ربيع الأول'], 'ربيع الآخر':['Rabi al-thani','Rabi al-Thani','ربيع الآخر'], 'جمادى الأولى':['Joumada al oula','Jumada al-Ula','جمادى الأولى'], 'جمادى الآخرة':['Joumada ath-thania','Jumada al-Akhirah','جمادى الآخرة'], 'رجب':['Rajab','Rajab','رجب'], 'شعبان':['Chaabane','Sha’ban','شعبان'], 'رمضان':['Ramadan','Ramadan','رمضان'], 'شوال':['Chawwal','Shawwal','شوال'], 'ذي القعدة':['Dhou al qi’da','Dhu al-Qadah','ذي القعدة'], 'ذي الحجة':['Dhou al hijja','Dhu al-Hijjah','ذي الحجة'] }; return names[m]?.[lang === 'ar' ? 2 : lang === 'en' ? 1 : 0] ?? m; };
-
-const norm = (v: string) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-const distanceKm = (lat1: number, lon1: number, lat2: number, lon2: number) => {
-  const radians = (degrees: number) => degrees * Math.PI / 180;
-  const dLat = radians(lat2 - lat1); const dLon = radians(lon2 - lon1);
-  const a = Math.sin(dLat / 2) ** 2 + Math.cos(radians(lat1)) * Math.cos(radians(lat2)) * Math.sin(dLon / 2) ** 2;
-  return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-};
 
 export default function App() {
   const [s, setS] = useSettings();
@@ -96,7 +89,7 @@ export default function App() {
       const previous = cities.find((c) => c.id === s.ville) ?? CITIES.find((c) => c.id === s.ville);
       setCities(items);
       if (!items.some((c) => c.id === s.ville)) {
-        const same = previous && items.find((c) => norm(c.name) === norm(previous.name) || (!!c.nameAr && !!previous.nameAr && c.nameAr === previous.nameAr));
+        const same = previous && items.find((c) => normalizeCityName(c.name) === normalizeCityName(previous.name) || (!!c.nameAr && !!previous.nameAr && c.nameAr === previous.nameAr));
         setS({ ...s, ville: same?.id ?? (items.some((c) => c.id === '58') ? '58' : items[0]?.id ?? s.ville) });
       }
     }).catch(() => {});
@@ -225,15 +218,11 @@ export default function App() {
           place = address.city ?? address.town ?? address.village ?? address.municipality ?? address.city_district ?? address.county ?? '';
         }
       } catch { /* Les coordonnées suffisent pour sélectionner la ville la plus proche. */ }
-      const named = cities.find((candidate) => place && (norm(place).includes(norm(candidate.name)) || norm(candidate.name).includes(norm(place)) || (candidate.nameAr && (place.includes(candidate.nameAr) || candidate.nameAr.includes(place)))));
-      let match = named;
-      if (!match && latitude >= 20.5 && latitude <= 36.5 && longitude >= -17.5 && longitude <= -0.5) {
-        const closest = cities.map((candidate) => ({ city: candidate, distance: distanceKm(latitude, longitude, candidate.latitude, candidate.longitude) })).sort((a, b) => a.distance - b.distance)[0];
-        if (closest && closest.distance <= 250) match = closest.city;
-      }
+      const detection = matchDetectedCity(place, latitude, longitude, cities, s.prayerSource);
+      const match = detection?.city;
       if (match) {
         setS({ ...s, ville: match.id });
-        setPositionMessage(named ? t('set.detected', { place: place || cityLabel(match, s.lang) }) : t('set.detectedNearest', { place: place || t('set.unknownPlace'), city: cityLabel(match, s.lang) }));
+        setPositionMessage(detection.matchedByName ? t('set.detected', { place: place || cityLabel(match, s.lang) }) : t('set.detectedNearest', { place: place || t('set.unknownPlace'), city: cityLabel(match, s.lang) }));
       } else setPositionMessage(place ? t('set.detectedNoMatch', { place }) : t('set.detectFail'));
       setPositionPending(false);
     }, (error) => {
@@ -570,15 +559,10 @@ function SettingsPanel({ s, setS, audio, cities, bg, setBg, onClose }: {
         }
       } catch { /* Coordinates still allow nearest-city matching if reverse geocoding is unavailable. */ }
 
-      const named = cities.find((c) => place && (norm(place).includes(norm(c.name)) || norm(c.name).includes(norm(place)) || (c.nameAr && (place.includes(c.nameAr) || c.nameAr.includes(place)))));
-      let match = named;
-      if (!match && latitude >= 20.5 && latitude <= 36.5 && longitude >= -17.5 && longitude <= -0.5) {
-        const closest = cities.map((candidate) => ({ city: candidate, distance: distanceKm(latitude, longitude, candidate.latitude, candidate.longitude) }))
-          .sort((a, b) => a.distance - b.distance)[0];
-        if (closest && closest.distance <= 250) match = closest.city;
-      }
+      const detection = matchDetectedCity(place, latitude, longitude, cities, s.prayerSource);
+      const match = detection?.city;
       if (match) {
-        if (named) setDetected(t('set.detected', { place: place || cityLabel(match, s.lang) }));
+        if (detection.matchedByName) setDetected(t('set.detected', { place: place || cityLabel(match, s.lang) }));
         else setDetected(t('set.detectedNearest', { place: place || t('set.unknownPlace'), city: cityLabel(match, s.lang) }));
         upd({ ville: match.id });
       } else if (place) setDetected(t('set.detectedNoMatch', { place }));
