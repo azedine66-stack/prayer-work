@@ -223,7 +223,7 @@ const D: Record<string, [string, string, string]> = {
   'theme.indigo': ['Indigo', 'Indigo', 'نيلي'],
   'theme.sable': ['Sable', 'Sand', 'رملي'],
   'theme.nuit': ['Nuit', 'Night', 'ليلي'],
-  'theme.prayertimes': ['Vert et or', 'Green & gold', 'مواقيت الص'],
+  'theme.vertor': ['Vert et or', 'Green & gold', 'أخضر وذهبي'],
   'theme.brunOr': ['Brun foncé et or', 'Dark brown & gold', 'بني داكن وذهبي'],
 
   'adhan.takbir': ['Takbir', 'Takbir', 'التكبير'],
