@@ -255,7 +255,8 @@
   justify-content: center;
   gap: 1rem;
   min-width: 0;
-  padding: 2.0rem 1rem;
+    padding-top: 6px; 
+	padding-bottom: 28px;
   margin: 1.0rem auto;
   width: 100%;
 }
@@ -278,7 +279,6 @@
 @media (orientation: landscape) and (max-height: 600px) {
   .clock-panel {
     gap: 1rem;
-    padding-block: 2.0rem;
   }
 
   .clock-panel__face {
