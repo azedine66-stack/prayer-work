@@ -6,7 +6,7 @@
     "backend"
   ],
   "scripts": {
-    "build": "npm run build --workspace=frontend && npm run build --workspace=backend",
+    "build": "npm run build --workspace=frontend && npm run build --workspace=backend && node scripts/prepare-vercel-output.mjs",
     "dev": "npm run dev --workspace=backend",
     "dev:frontend": "npm run dev --workspace=frontend"
   },
