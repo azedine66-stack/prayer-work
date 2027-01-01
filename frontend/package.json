@@ -6,18 +6,27 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:mobile": "node scripts/check-mobile-config.mjs && tsc -b && vite build --mode mobile",
+    "android:sync": "npm run build:mobile && cap sync android",
+    "android:open": "cap open android",
     "lint": "oxlint",
     "test": "node --experimental-strip-types --test tests/location.test.ts",
     "preview": "vite preview"
   },
   "dependencies": {
+    "@capacitor/android": "^8.7.1",
+    "@capacitor/app": "^8.1.2",
+    "@capacitor/core": "^8.7.1",
+    "@capacitor/geolocation": "^8.2.6",
+    "@capacitor/local-notifications": "^8.3.2",
     "@tailwindcss/vite": "^4.3.3",
+    "hls.js": "^1.6.15",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
-    "tailwindcss": "^4.3.3",
-    "hls.js": "^1.6.15"
+    "tailwindcss": "^4.3.3"
   },
   "devDependencies": {
+    "@capacitor/cli": "^8.7.1",
     "@types/node": "^24.13.3",
     "@types/react": "^19.2.18",
     "@types/react-dom": "^19.2.7",

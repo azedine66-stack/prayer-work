@@ -3,6 +3,7 @@ import { fetchAudio, fetchReciters, fetchSurah, fetchSurahs, searchQuran } from 
 import { getLang, isRtl, t } from './i18n';
 import type { Theme } from './settings';
 import type { Ayah, SearchResponse, SurahAudio, SurahContent, SurahInfo } from './types';
+import WarshReader from './WarshReader';
 
 const AR_FONT = "'Amiri','Scheherazade New','Traditional Arabic',serif";
 const TRANSLATIONS = [
@@ -44,6 +45,7 @@ const reciterLabel = (r: ReciterOption) => {
 export default function QuranReader({ th, active = true, reciter, translation, autoPlay = false, repeat = false, onPreferencesChange }: { th: Theme; active?: boolean; reciter: string; translation: string; autoPlay?: boolean; repeat?: boolean; onPreferencesChange?: (p: { reciter?: string; translation?: string }) => void }) {
   const [prefs, setPrefs] = useState<Prefs>(loadPrefs);
   const [mode, setMode] = useState<Mode>('read');
+  const [warshBook, setWarshBook] = useState(() => localStorage.getItem('quran.bookMode') === 'warsh');
   const [surahs, setSurahs] = useState<SurahInfo[]>([]);
   const [content, setContent] = useState<SurahContent | null>(null);
   const [loading, setLoading] = useState(true);
@@ -63,6 +65,15 @@ export default function QuranReader({ th, active = true, reciter, translation, a
   const verseUrls = audio?.mode === 'verse' ? audio.ayahUrls : [];   // un fichier par verset
   const surahUrl = audio?.mode === 'surah' ? audio.surahUrl : null;    // un seul fichier pour la sourate
   const rtl = isRtl();
+
+  const selectBookMode = (warsh: boolean) => {
+    setWarshBook(warsh);
+    localStorage.setItem('quran.bookMode', warsh ? 'warsh' : 'standard');
+    if (warsh) {
+      audioRef.current?.pause();
+      setPlaying(null);
+    }
+  };
 
   const upd = (p: Partial<Prefs>) => setPrefs((old) => {
     const n = { ...old, ...p };
@@ -177,6 +188,14 @@ export default function QuranReader({ th, active = true, reciter, translation, a
         onError={() => { setAudioMsg(t('q.verseAudioFail')); setPlaying(null); }}
       />
 
+      <div className="grid grid-cols-1 gap-2 text-sm font-medium sm:grid-cols-2">
+        <button type="button" aria-pressed={!warshBook} onClick={() => selectBookMode(false)} className={`rounded-xl px-3 py-2 shadow-sm ${!warshBook ? th.accent : th.card}`}>{t('q.modeStandard')}</button>
+        <button type="button" aria-pressed={warshBook} onClick={() => selectBookMode(true)} className={`rounded-xl px-3 py-2 shadow-sm ${warshBook ? th.accent : th.card}`}>{t('q.modeWarsh')}</button>
+      </div>
+
+      {warshBook ? (
+        <WarshReader th={th} />
+      ) : <>
       <div className="grid grid-cols-3 gap-2 text-sm font-medium">
         {([['read', t('q.read')], ['search', t('q.search')], ['bookmarks', t('q.bookmarks', { n: bookmarks.length })]] as const).map(([k, l]) => (
           <button key={k} onClick={() => setMode(k)} className={`rounded-xl py-2 shadow-sm ${mode === k ? th.accent : th.card}`}>{l}</button>
@@ -196,15 +215,15 @@ export default function QuranReader({ th, active = true, reciter, translation, a
             </div>
             <div className="flex flex-wrap items-center gap-3 text-sm">
               <label className="flex items-center gap-2"><input type="checkbox" checked={prefs.showTr} onChange={(e) => upd({ showTr: e.target.checked })} /> {t('q.translation')}</label>
-              <select className={field} value={prefs.tr} onChange={(e) => upd({ tr: e.target.value })} disabled={!prefs.showTr}>
+              <select className={`${field} min-w-0 max-w-full`} value={prefs.tr} onChange={(e) => upd({ tr: e.target.value })} disabled={!prefs.showTr}>
                 {TRANSLATIONS.map((tr) => <option key={tr.id} value={tr.id}>{tr.label}</option>)}
               </select>
               <label className="flex items-center gap-2">{t('q.size')}
                 <input type="range" min={22} max={52} value={prefs.font} onChange={(e) => upd({ font: Number(e.target.value) })} />
               </label>
             </div>
-            <div className="flex flex-wrap items-center gap-3 text-sm">
-              <select className={field} value={prefs.reciter} onChange={(e) => upd({ reciter: e.target.value })} aria-label={t('q.reciter')}>
+            <div className="grid min-w-0 grid-cols-1 items-center gap-2 text-sm sm:grid-cols-[minmax(0,1fr)_auto]">
+              <select className={`${field} min-w-0 w-full max-w-full truncate`} value={prefs.reciter} onChange={(e) => upd({ reciter: e.target.value })} aria-label={t('q.reciter')}>
                 <optgroup label={t('q.grpVerse')}>
                   {reciters.filter((r) => r.type !== 'surahbysurah').map((r) => <option key={r.id} value={r.id}>🎧 {reciterLabel(r)}</option>)}
                 </optgroup>
@@ -217,7 +236,7 @@ export default function QuranReader({ th, active = true, reciter, translation, a
               {!surahUrl && (
                 <button onClick={() => setPlaying(0)} disabled={verseUrls.length === 0} className={`rounded-lg px-3 py-2 ${th.accent} disabled:opacity-40`}>{t('q.playSurah')}</button>
               )}
-              {audioMsg && <span className="text-red-600">{audioMsg}</span>}
+              {audioMsg && <span className="text-red-600 sm:col-span-2">{audioMsg}</span>}
             </div>
             {surahUrl && (
               <div className="space-y-1">
@@ -289,6 +308,7 @@ export default function QuranReader({ th, active = true, reciter, translation, a
           <button onClick={() => setPlaying(null)} aria-label={t('q.stop')}>■</button>
         </div>
       )}
+      </>}
 
       <p className="text-center text-xs opacity-60">{t('q.credit')}</p>
     </section>

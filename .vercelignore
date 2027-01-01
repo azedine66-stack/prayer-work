@@ -1,6 +1,37 @@
-node_modules
-frontend/node_modules
-backend/node_modules
-backend/dist
-backend/target
-.git
+# ==========================================
+# 1. BACKEND & MOBILE (inutiles pour Vercel)
+# ==========================================
+backend/
+server/
+android/
+ios/
+capacitor.config.*
+*.apk
+*.aab
+*.jks
+*.keystore
+
+# ==========================================
+# 2. DÉPENDANCES & BUILDS LOCAUX
+# ==========================================
+**/node_modules/
+**/dist/
+**/dist-ssr/
+**/.vite/
+**/.gradle/
+**/target/
+
+# ==========================================
+# 3. SECRETS, GIT & OUTILS DE DEV
+# ==========================================
+.git/
+.github/
+.env
+.env.*
+!.env.example
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log
+*.md

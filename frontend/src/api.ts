@@ -1,9 +1,11 @@
 import { t } from './i18n';
 import type { City, Dua, PrayerTimes, ReciterInfo, SearchResponse, SurahAudio, SurahContent, SurahInfo } from './types';
+import { Capacitor } from '@capacitor/core';
 
-const BASE = import.meta.env.VITE_API_URL ?? '';
+const BASE = (import.meta.env.VITE_API_URL ?? '').replace(/\/+$/, '');
 
 async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
+  if (Capacitor.isNativePlatform() && !BASE) throw new Error('Configurez VITE_API_URL avant de compiler l’application mobile.');
   const r = await fetch(`${BASE}${path}`, { signal });
   if (!r.ok) {
     const body = await r.json().catch(() => null);

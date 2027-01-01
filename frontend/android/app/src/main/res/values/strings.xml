@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Horaires de prière Maroc</string>
+    <string name="title_activity_main">Horaires de prière Maroc</string>
+    <string name="package_name">org.prayerwork.mobile</string>
+    <string name="custom_url_scheme">org.prayerwork.mobile</string>
+</resources>

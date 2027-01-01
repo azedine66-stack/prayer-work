@@ -3,7 +3,7 @@ import type { City, PrayerTimes } from './types';
 import { t, type Lang } from './i18n';
 import type { Theme } from './settings';
 
-type Props = { city: City; lang: Lang; prayerTimes?: PrayerTimes | null; compact?: boolean; theme: Theme };
+type Props = { city: City; cityLabel?: string; lang: Lang; prayerTimes?: PrayerTimes | null; compact?: boolean; theme: Theme };
 type WeatherData = {
   current: { temperature_2m: number; relative_humidity_2m: number; apparent_temperature: number; is_day: number; weather_code: number; wind_speed_10m: number; wind_direction_10m: number; pressure_msl: number };
   hourly: { time: string[]; temperature_2m: number[]; weather_code: number[]; precipitation_probability: number[]; precipitation: number[] };
@@ -92,13 +92,18 @@ function airQualityLabel(aqi: number, labels: Record<string, string>) {
   return labels.aqiHazardous;
 }
 
-export default function WeatherPanel({ city, lang, prayerTimes, compact = false, theme }: Props) {
+function localizedCityName(city: City, lang: Lang): string {
+  return lang === 'ar' && city.nameAr ? city.nameAr : lang === 'en' ? city.nameEn ?? city.name : city.nameFr ?? city.name;
+}
+
+export default function WeatherPanel({ city, cityLabel, lang, prayerTimes, compact = false, theme }: Props) {
   const [data, setData] = useState<WeatherData | null>(null);
   const [airQuality, setAirQuality] = useState<AirQualityData['current'] | null>(null);
   const [updated, setUpdated] = useState<Date | null>(null);
   const [error, setError] = useState(false);
   const [airQualityError, setAirQualityError] = useState(false);
   const labels = TXT[lang];
+  const displayCityName = cityLabel ?? localizedCityName(city, lang);
 
   useEffect(() => {
     let active = true;
@@ -179,7 +184,7 @@ export default function WeatherPanel({ city, lang, prayerTimes, compact = false,
     : null;
   return <section className={`rounded-2xl p-4 shadow-sm ${theme.card} ${compact ? '' : 'mt-4'}`}>
     <div className="flex items-center justify-between gap-2">
-      <div><h2 className="font-bold">{labels.title} · {city.name}</h2><p className={`text-xs ${theme.muted}`}>{labels.now}</p></div>
+      <div><h2 className="font-bold">{labels.title} · {displayCityName}</h2><p className={`text-xs ${theme.muted}`}>{labels.now}</p></div>
       <span className="text-4xl" aria-hidden>{weatherIcon(c.weather_code, c.is_day)}</span>
     </div>
     <div className="mt-2 flex flex-wrap items-end gap-x-3 gap-y-1"><strong className="text-4xl">{Math.round(c.temperature_2m)}°</strong><span className={`pb-1 text-sm ${theme.muted}`}>{labels.feels}: {Math.round(c.apparent_temperature)}°</span><span className="pb-1 text-sm font-medium">{labels[WEATHER[c.weather_code]?.[1] ?? 'unavailable']}</span></div>
