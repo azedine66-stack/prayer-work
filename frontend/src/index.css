@@ -1,6 +1,18 @@
 @import url('https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&display=swap');
 @import "tailwindcss";
 
+@font-face {
+  font-family: 'KFGQPC Warsh Uthmanic Script';
+  src: url('/quran/fonts/UthmanicWarsh-v-3.0.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+.warsh-text {
+  font-family: 'KFGQPC Warsh Uthmanic Script', serif;
+}
+
 /* Scale text utilities without changing the spacing or geometry of the layout. */
 [data-text-scale] {
   font-size: calc(1rem * var(--app-text-scale, 1));
@@ -255,8 +267,8 @@
   justify-content: center;
   gap: 1rem;
   min-width: 0;
-    padding-top: 6px; 
-	padding-bottom: 28px;
+  padding-top: 6px; 
+  padding-bottom: 28px;
   margin: 1.0rem auto;
   width: 100%;
 }
@@ -278,7 +290,7 @@
 
 @media (orientation: landscape) and (max-height: 600px) {
   .clock-panel {
-    gap: 1rem;
+    gap: 1rem;  
   }
 
   .clock-panel__face {

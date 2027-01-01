@@ -5,13 +5,18 @@ import DuaCard, { InvocationScroll } from './Dua';
 import { PRESETS, presetStyle, type Preset } from './backgrounds';
 import { LANGS, isRtl, setLang, t } from './i18n';
 import { matchDetectedCity, normalizeCityName } from './location';
+import { requestDevicePosition } from './deviceLocation';
+import { isNative, listenForPreAlertAdhanDisable, requestNotificationPermission, stopNativeAdhan, syncPrayerNotifications } from './nativeNotifications';
+import { syncBackgroundClock } from './nativeClock';
+import { syncWidgetData, type WidgetScheduleDay } from './nativeWidget';
+import { App as NativeApp } from '@capacitor/app';
 import { ADHANS, THEMES, useSettings, type Settings } from './settings';
 import {
-  adjustPrayerTimes, dateKeyInTz, fmtCountdown, fmtTime, gregLabel, gregLabelOf, hijriLabel, hijriMonthName, hijriYear, adjustedHijriLabel, hijriPartsOf,
+  adjustPrayerTimes, dateKeyInTz, fmtCountdown, fmtTime, gregLabel, gregLabelOf, hijriLabel, hijriMonthName, adjustedHijriLabel, hijriPartsOf,
   learnHijriOffset, secsInTz, toSecs, weekdayName,
 } from './time';
 import { PRAYER_TIME_KEYS, type City, type PrayerTimeKey, type PrayerTimes } from './types';
-import { formatAlarmMessage, formatClockAnnouncement, getClockTime, getInstalledVoices, speakText } from './voice';
+import { fetchInstalledVoices, formatAlarmMessage, formatClockAnnouncement, getClockTime, getInstalledVoices, speakText, stopSpeech, type VoiceOption } from './voice';
 import WeatherPanel, { usePrayerTemperatureMap } from './Weather';
 
 const QuranReader = lazy(() => import('./Quran'));
@@ -37,6 +42,25 @@ const cityLabel = (c: { name: string; nameFr?: string; nameEn?: string; nameAr?:
 const habousMonthLabel = (m: string, lang: string) => {
   const names: Record<string, [string,string,string]> = { 'محرم':['Mouharram','Muharram','محرم'], 'صفر':['Safar','Safar','صفر'], 'ربيع الأول':['Rabi al-awwal','Rabi al-Awwal','ربيع الأول'], 'ربيع الآخر':['Rabi al-thani','Rabi al-Thani','ربيع الآخر'], 'جمادى الأولى':['Joumada al oula','Jumada al-Ula','جمادى الأولى'], 'جمادى الآخرة':['Joumada ath-thania','Jumada al-Akhirah','جمادى الآخرة'], 'رجب':['Rajab','Rajab','رجب'], 'شعبان':['Chaabane','Sha’ban','شعبان'], 'رمضان':['Ramadan','Ramadan','رمضان'], 'شوال':['Chawwal','Shawwal','شوال'], 'ذي القعدة':['Dhou al qi’da','Dhu al-Qadah','ذي القعدة'], 'ذي الحجة':['Dhou al hijja','Dhu al-Hijjah','ذي الحجة'] }; return names[m]?.[lang === 'ar' ? 2 : lang === 'en' ? 1 : 0] ?? m; };
 
+const formatHijriForDay = (day: PrayerTimes, source: Settings['prayerSource'], lang: Settings['lang'], hijriAdjustment: number): string => {
+  if (hijriAdjustment !== 0 && source !== 'HABOUS') {
+    return adjustedHijriLabel(day.date, hijriAdjustment);
+  }
+  if (day.hijriDay > 0) {
+    const monthLabel = source === 'HABOUS'
+      ? habousMonthLabel(day.hijriMonth, lang)
+      : lang === 'fr' ? day.hijriMonth : hijriMonthName(day.date);
+    const yearLabel = hijriPartsOf(day.date, 0).year;
+    return `${day.hijriDay} ${monthLabel} ${yearLabel}`;
+  }
+  return `≈ ${adjustedHijriLabel(day.date, 0)}`;
+};
+
+const widgetScheduleMeta = (s: Settings): string => {
+  const adjKey = s.prayerSource === 'ALADHAN' ? JSON.stringify(s.prayerTimeAdjustments) : '';
+  return `${s.ville}|${s.prayerSource}|${s.lang}|${s.hijriAdjustment}|${adjKey}`;
+};
+
 export default function App() {
   const [s, setS] = useSettings();
   setLang(s.lang); // la langue courante est lue par t() dans toute l'application
@@ -48,6 +72,12 @@ export default function App() {
   const [radioSeen, setRadioSeen] = useState(false);
   const [positionMessage, setPositionMessage] = useState<string | null>(null);
   const [positionPending, setPositionPending] = useState(false);
+
+  useEffect(() => {
+    if (!positionMessage) return;
+    const id = setTimeout(() => setPositionMessage(null), 15_000);
+    return () => clearTimeout(id);
+  }, [positionMessage]);
   // Image de fond : enregistrée à part (data URL) pour ne pas alourdir les réglages
   const [bgImage, setBgImageState] = useState<string | null>(() => {
     try { return localStorage.getItem('bgImage'); } catch { return null; }
@@ -64,10 +94,61 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(() => ({ secs: secsInTz(s.tz), date: dateKeyInTz(s.tz) }));
   const [banner, setBanner] = useState<string | null>(null);
+  const [resumeCount, setResumeCount] = useState(0);
   const [cities, setCities] = useState(CITIES);
   const audioRef = useRef<HTMLAudioElement>(null);
   const fired = useRef(new Set<string>());
   const spokenEvents = useRef(new Set<string>());
+  const launchSpoken = useRef(false);
+  const widgetMonthKeyRef = useRef<string>('');
+
+  const quitApp = useCallback(() => {
+    if (isNative()) {
+      void NativeApp.exitApp();
+    } else if (typeof window !== 'undefined') {
+      window.close();
+      setBanner(t('app.quitWebHint'));
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!isNative()) return;
+    const listener = NativeApp.addListener('backButton', () => {
+      if (showSettings) {
+        setShowSettings(false);
+      } else {
+        void NativeApp.exitApp();
+      }
+    });
+    return () => { void listener.then(handle => handle.remove()); };
+  }, [showSettings]);
+
+  useEffect(() => {
+    if (!isNative()) return;
+    const listener = NativeApp.addListener('appStateChange', ({ isActive }) => {
+      if (isActive) setResumeCount(n => n + 1);
+    });
+    return () => { void listener.then(handle => handle.remove()); };
+  }, []);
+
+  useEffect(() => {
+    if (!isNative()) return;
+    void syncPrayerNotifications(s).catch(error => console.warn('Notification scheduling failed', error));
+  }, [times?.date, s.notif, s.ville, s.prayerSource, s.hijriAdjustment, s.preAlertMin,
+    s.prayerTimeAdjustments, s.adhan, s.adhanSrc, s.lang, resumeCount]);
+  useEffect(() => {
+    if (!isNative()) return;
+    const stopLabel = t('notif.disableAdhan');
+    let remove: (() => void) | undefined;
+    void listenForPreAlertAdhanDisable(stopLabel, () => setBanner(t('notif.adhanSkipped')))
+      .then(listener => { remove = () => { void listener.remove(); }; })
+      .catch(error => console.warn('Could not register pre-alert action', error));
+    return () => remove?.();
+  }, [s.lang]);
+  useEffect(() => {
+    if (!isNative()) return;
+    void syncBackgroundClock(s).catch(error => console.warn('Clock announcement scheduling failed', error));
+  }, [s.clockSpeakInterval, s.clockSpeakMessage, s.tz, s.lang, s.hour12, s.speechVoiceURI, s.speechRate, s.speechPitch, s.speechVolume, resumeCount]);
 
   const say = useCallback((text: string) => {
     const supported = speakText(text, {
@@ -90,7 +171,11 @@ export default function App() {
       setCities(items);
       if (!items.some((c) => c.id === s.ville)) {
         const same = previous && items.find((c) => normalizeCityName(c.name) === normalizeCityName(previous.name) || (!!c.nameAr && !!previous.nameAr && c.nameAr === previous.nameAr));
-        setS({ ...s, ville: same?.id ?? (items.some((c) => c.id === '58') ? '58' : items[0]?.id ?? s.ville) });
+        const nextVille = same?.id ?? (items.some((c) => c.id === '58') ? '58' : items[0]?.id ?? s.ville);
+        const nextDisplay = s.cityDisplay && s.cityDisplay.forVille === s.ville && same
+          ? { ...s.cityDisplay, forVille: nextVille }
+          : null;
+        setS({ ...s, ville: nextVille, cityDisplay: nextDisplay });
       }
     }).catch(() => {});
     // source changes trigger a city catalog refresh; do not re-fetch on each setting update
@@ -109,15 +194,29 @@ export default function App() {
   }, [s.tz]);
 
   useEffect(() => {
+    if (launchSpoken.current) return;
+    launchSpoken.current = true;
+    if (!s.clockSpeakOnLaunch) return;
+    const minute = Math.floor(now.secs / 60);
+    if (!isNative() && s.clockSpeakInterval > 0 && minute % s.clockSpeakInterval === 0) {
+      spokenEvents.current.add(`clock-${now.date}-${minute}-${s.clockSpeakInterval}`);
+    }
+    const time = getClockTime(new Date(), s.tz, s.lang, s.hour12);
+    say(formatClockAnnouncement(s.clockSpeakMessage.trim() || t('clock.defaultTemplate'), time));
+    // Announce once at startup using the initial persisted settings.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
     const minute = Math.floor(now.secs / 60);
     const hour = Math.floor(now.secs / 3600);
     const minuteOfHour = Math.floor((now.secs % 3600) / 60);
     const hhmm = `${String(hour).padStart(2, '0')}:${String(minuteOfHour).padStart(2, '0')}`;
-    if (s.clockSpeakInterval > 0 && now.secs % (s.clockSpeakInterval * 60) === 0) {
+    if (!isNative() && s.clockSpeakInterval > 0 && minute % s.clockSpeakInterval === 0) {
       const eventId = `clock-${now.date}-${minute}-${s.clockSpeakInterval}`;
       if (!spokenEvents.current.has(eventId)) {
         spokenEvents.current.add(eventId);
-        const time = getClockTime(new Date(), s.tz, s.lang);
+        const time = getClockTime(new Date(), s.tz, s.lang, s.hour12);
         say(formatClockAnnouncement(s.clockSpeakMessage.trim() || t('clock.defaultTemplate'), time));
       }
     }
@@ -132,7 +231,7 @@ export default function App() {
     const eventId = `alarm-${now.date}-${s.alarmTime}`;
     if (spokenEvents.current.has(eventId)) return;
     spokenEvents.current.add(eventId);
-    const time = getClockTime(new Date(), s.tz, s.lang);
+    const time = getClockTime(new Date(), s.tz, s.lang, s.hour12);
     say(formatAlarmMessage(s.alarmMessage.trim() || t('set.alarmTestFallback'), time));
     if (s.alarmRepeat === 'once') setS({ ...s, alarmEnabled: false });
   }, [now, s, say, setS]);
@@ -180,11 +279,11 @@ export default function App() {
   const ring = useCallback((key: Key, label: string, pre: boolean) => {
     const msg = pre ? t('banner.pre', { name: label, n: s.preAlertMin }) : t('banner.now', { name: label });
     setBanner(msg); setTimeout(() => setBanner(null), 15_000);
-    if (!pre && s.adhan && key !== 'sunrise' && audioRef.current) {
+    if (!isNative() && !pre && s.adhan && key !== 'sunrise' && audioRef.current) {
       audioRef.current.currentTime = 0;
       audioRef.current.play().catch(() => setBanner(t('banner.blocked', { msg })));
     }
-    if (s.notif && 'Notification' in window && Notification.permission === 'granted') {
+    if (!isNative() && s.notif && 'Notification' in window && Notification.permission === 'granted') {
       new Notification(t('notif.title'), { body: msg });
     }
   }, [s.adhan, s.notif, s.preAlertMin, s.lang]);
@@ -205,10 +304,9 @@ export default function App() {
   const city = cities.find((c) => c.id === s.ville) ?? cities[0];
   const prayerTemperatures = usePrayerTemperatureMap(city, displayTimes);
   const detectMainPosition = () => {
-    if (!navigator.geolocation) { setPositionMessage(t('set.geoUnavailable')); return; }
     setPositionPending(true);
     setPositionMessage(null);
-    navigator.geolocation.getCurrentPosition(async (pos) => {
+    requestDevicePosition(async (pos) => {
       const { latitude, longitude } = pos.coords;
       let place = '';
       try {
@@ -221,8 +319,12 @@ export default function App() {
       const detection = matchDetectedCity(place, latitude, longitude, cities, s.prayerSource);
       const match = detection?.city;
       if (match) {
-        setS({ ...s, ville: match.id });
-        setPositionMessage(detection.matchedByName ? t('set.detected', { place: place || cityLabel(match, s.lang) }) : t('set.detectedNearest', { place: place || t('set.unknownPlace'), city: cityLabel(match, s.lang) }));
+        const cityDisplay = detection.displayCity ? { ...detection.displayCity, forVille: match.id } : null;
+        setS({ ...s, ville: match.id, cityDisplay });
+        const shownPlace = detection.displayCity ? cityLabel(detection.displayCity, s.lang) : (place || cityLabel(match, s.lang));
+        setPositionMessage(detection.matchedByName
+          ? t('set.detected', { place: shownPlace })
+          : t('set.detectedNearest', { place: shownPlace || t('set.unknownPlace'), city: cityLabel(match, s.lang) }));
       } else setPositionMessage(place ? t('set.detectedNoMatch', { place }) : t('set.detectFail'));
       setPositionPending(false);
     }, (error) => {
@@ -232,11 +334,93 @@ export default function App() {
   };
   // Mois hijri fourni par AlAdhan ; la date est issue de son calendrier
   const hijriOfficial = !!times && times.hijriDay > 0;
-  const hijriText = s.hijriAdjustment !== 0 && s.prayerSource !== 'HABOUS'
-    ? adjustedHijriLabel(times?.date ?? now.date, s.hijriAdjustment)
-    : hijriOfficial
-      ? `${times!.hijriDay} ${s.prayerSource === 'HABOUS' ? habousMonthLabel(times!.hijriMonth, s.lang) : s.lang === 'fr' ? times!.hijriMonth : hijriMonthName(times!.date)} ${hijriYear(s.tz)}`
+  const hijriText = times
+    ? formatHijriForDay(times, s.prayerSource, s.lang, s.hijriAdjustment)
+    : s.hijriAdjustment !== 0 && s.prayerSource !== 'HABOUS'
+      ? adjustedHijriLabel(now.date, s.hijriAdjustment)
       : `≈ ${hijriLabel(s.tz)}`;   // date calculée : signalée par « ≈ »
+  const matchedCity = cities.find((c) => c.id === s.ville);
+  const activeCityDisplay = s.cityDisplay && s.cityDisplay.forVille === s.ville ? s.cityDisplay : null;
+  const selectedCityName = activeCityDisplay ? cityLabel(activeCityDisplay, s.lang) : matchedCity ? cityLabel(matchedCity, s.lang) : '';
+  const scheduleMeta = useMemo(() => widgetScheduleMeta(s), [s.ville, s.prayerSource, s.lang, s.hijriAdjustment, s.prayerTimeAdjustments]);
+
+  useEffect(() => {
+    if (!isNative()) return;
+    const cityField = selectedCityName ? { city: selectedCityName } : {};
+    if (!displayTimes || displayTimes.ville !== s.ville) {
+      void syncWidgetData({
+        ...cityField,
+        timezone: s.tz,
+        lang: s.lang,
+        hour12: s.hour12,
+        hijri_adjustment: s.hijriAdjustment,
+        schedule_meta: scheduleMeta,
+        label_fajr: t('prayer.fajr'),
+        label_dhuhr: t('prayer.dhuhr'),
+        label_asr: t('prayer.asr'),
+        label_maghrib: t('prayer.maghrib'),
+        label_isha: t('prayer.isha'),
+      });
+      return;
+    }
+    void syncWidgetData({
+      ...cityField,
+      timezone: s.tz,
+      lang: s.lang,
+      hour12: s.hour12,
+      data_date: displayTimes.date,
+      hijri_adjustment: s.hijriAdjustment,
+      schedule_meta: scheduleMeta,
+      gregorian_date: gregLabelOf(displayTimes.date),
+      hijri_date: hijriText,
+      fajr: displayTimes.fajr,
+      dhuhr: displayTimes.dhuhr,
+      asr: displayTimes.asr,
+      maghrib: displayTimes.maghrib,
+      isha: displayTimes.isha,
+      label_fajr: t('prayer.fajr'),
+      label_dhuhr: t('prayer.dhuhr'),
+      label_asr: t('prayer.asr'),
+      label_maghrib: t('prayer.maghrib'),
+      label_isha: t('prayer.isha'),
+    });
+  }, [displayTimes, selectedCityName, s.ville, s.tz, s.lang, s.hour12, s.hijriAdjustment, scheduleMeta, hijriText, resumeCount]);
+
+  useEffect(() => {
+    if (!isNative() || !displayTimes || displayTimes.ville !== s.ville) return;
+    const monthKey = `${scheduleMeta}|${displayTimes.date.slice(0, 7)}`;
+    if (widgetMonthKeyRef.current === monthKey) return;
+    const controller = new AbortController();
+    fetchMonth(s.ville, s.prayerSource, s.hijriAdjustment, controller.signal)
+      .then((rows) => {
+        if (controller.signal.aborted) return;
+        const schedule: WidgetScheduleDay[] = rows.map((row) => {
+          const adjusted = s.prayerSource === 'ALADHAN' ? adjustPrayerTimes(row, s.prayerTimeAdjustments) : row;
+          return {
+            date: adjusted.date,
+            gregorianDate: gregLabelOf(adjusted.date),
+            hijriDate: formatHijriForDay(adjusted, s.prayerSource, s.lang, s.hijriAdjustment),
+            fajr: adjusted.fajr,
+            dhuhr: adjusted.dhuhr,
+            asr: adjusted.asr,
+            maghrib: adjusted.maghrib,
+            isha: adjusted.isha,
+          };
+        });
+        widgetMonthKeyRef.current = monthKey;
+        void syncWidgetData({
+          ...(selectedCityName ? { city: selectedCityName } : {}),
+          timezone: s.tz,
+          lang: s.lang,
+          hour12: s.hour12,
+          hijri_adjustment: s.hijriAdjustment,
+          schedule_meta: scheduleMeta,
+          month_schedule: JSON.stringify(schedule),
+        });
+      })
+      .catch(() => { /* Le widget conserve les horaires du jour déjà synchronisés. */ });
+    return () => controller.abort();
+  }, [displayTimes, selectedCityName, s.ville, s.prayerSource, s.hijriAdjustment, s.prayerTimeAdjustments, s.lang, s.tz, s.hour12, scheduleMeta]);
   const clockLocale = s.lang === 'ar' ? 'ar-MA' : s.lang === 'en' ? 'en-GB' : 'fr-FR';
   const digitalClock = new Intl.DateTimeFormat(clockLocale, { timeZone: s.tz, hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: s.hour12 }).format(new Date());
   const zoneOffset = new Intl.DateTimeFormat(clockLocale, { timeZone: s.tz, timeZoneName: 'short' }).formatToParts(new Date()).find((part) => part.type === 'timeZoneName')?.value ?? '';
@@ -264,8 +448,12 @@ export default function App() {
             <div className="flex items-center gap-2">
               <label className="min-w-[10ch] flex-1">
                 <span className="sr-only">{t('set.city')} ({cities.length})</span>
-                <select autoFocus aria-label={`${t('set.city')} (${cities.length})`} title={`${t('set.city')} (${cities.length})`} className={`min-w-[10ch] w-full cursor-pointer rounded-xl px-4 py-2 text-center text-xs font-bold shadow-sm sm:text-xs ${th.accent}`} value={s.ville} onChange={(event) => setS({ ...s, ville: event.target.value })}>
-                  {cities.map((candidate) => <option key={candidate.id} value={candidate.id}>{cityLabel(candidate, s.lang)}</option>)}
+                <select autoFocus aria-label={`${t('set.city')} (${cities.length})`} title={`${t('set.city')} (${cities.length})`} className={`min-w-[10ch] w-full cursor-pointer rounded-xl px-4 py-2 text-center text-xs font-bold shadow-sm sm:text-xs ${th.accent}`} value={s.ville} onChange={(event) => setS({ ...s, ville: event.target.value, cityDisplay: null })}>
+                  {cities.map((candidate) => (
+                    <option key={candidate.id} value={candidate.id}>
+                      {activeCityDisplay && candidate.id === s.ville ? cityLabel(activeCityDisplay, s.lang) : cityLabel(candidate, s.lang)}
+                    </option>
+                  ))}
                 </select>
               </label>
               <button type="button" onClick={detectMainPosition} disabled={positionPending} aria-label={t('set.detect')} className={`shrink-0 rounded-xl px-3 py-2 text-sm font-semibold shadow-sm disabled:opacity-60 ${th.card}`}>
@@ -282,7 +470,7 @@ export default function App() {
                         className={`px-2.5 py-2 ${s.lang === l.id ? th.accent : ''}`}>{l.id === 'ar' ? 'ع' : l.id.toUpperCase()}</button>
               ))}
             </div>
-            <button onClick={() => setShowSettings(true)} aria-label={t('set.title')}
+            <button onClick={() => setShowSettings(true)} aria-label={t('set.title')} title={t('set.title')}
                     className={`rounded-full px-3 py-2 text-lg shadow ${th.card}`}>⚙️</button>
           </div>
         </header>
@@ -294,7 +482,7 @@ export default function App() {
             </div>
             <div className={`clock-panel w-full rounded-2xl p-6 text-center shadow ${th.accent}`}>
               <button type="button" className="clock-panel__face" aria-label={t('clock.speak')} title={t('clock.speak')}
-                      onClick={() => say(formatClockAnnouncement(s.clockSpeakMessage.trim() || t('clock.defaultTemplate'), getClockTime(new Date(), s.tz, s.lang)))}>⏰🗣️
+                      onClick={() => say(formatClockAnnouncement(s.clockSpeakMessage.trim() || t('clock.defaultTemplate'), getClockTime(new Date(), s.tz, s.lang, s.hour12)))}><p className={`rounded-full text-lg shadow ${th.card}`}>🔊</p>
                 <svg viewBox="0 0 100 100" className="h-full w-full" aria-hidden="true">
                   <circle cx="50" cy="50" r="46" fill="none" stroke="currentColor" strokeWidth="2" />
                   {Array.from({ length: 60 }, (_, tick) => <line key={tick} x1="50" y1={tick % 5 === 0 ? 7 : 9} x2="50" y2="13" stroke="currentColor" strokeWidth={tick % 5 === 0 ? 1.5 : 0.7} transform={`rotate(${tick * 6} 50 50)`} />)}
@@ -385,13 +573,13 @@ export default function App() {
             </Suspense>
           </div>
         )}
-        {tab === 'weather' && city && <WeatherPanel city={city} lang={s.lang} prayerTimes={displayTimes} theme={th} /> }
+        {tab === 'weather' && city && <WeatherPanel city={city} cityLabel={selectedCityName || undefined} lang={s.lang} prayerTimes={displayTimes} theme={th} /> }
         {radioSeen && <div hidden={tab !== 'radio'}><Suspense fallback={<div className={`rounded-2xl p-6 text-center ${th.card}`}>{t('today.loading')}</div>}><RadioPlayer lang={s.lang} theme={th} effect={s.radioEffect} active={tab === 'radio'} autoPlay={s.radioAutoplay} persistAcrossTabs={s.radioBehavior === 'remember'} /></Suspense></div>}
 
       {quranSeen && <div hidden={tab !== 'quran'}><Suspense fallback={<div className={`rounded-2xl p-6 text-center ${th.card}`}>{t('today.loading')}</div>}><QuranReader th={th} active={tab === 'quran'} reciter={s.reciter} translation={s.translation} autoPlay={s.quranAutoplay} repeat={s.quranRepeat} onPreferencesChange={(p) => setS({ ...s, ...p })} /></Suspense></div>}
       </div>
 
-      {showSettings && <SettingsPanel s={s} setS={setS} audio={audioRef} cities={cities} bg={bgImage} setBg={setBgImage} onClose={() => setShowSettings(false)} />}
+      {showSettings && <SettingsPanel s={s} setS={setS} audio={audioRef} cities={cities} bg={bgImage} setBg={setBgImage} onClose={() => setShowSettings(false)} onQuit={quitApp} />}
     </div>
   );
 }
@@ -463,25 +651,43 @@ useEffect(() => {
   );
 }
 
-function SettingsPanel({ s, setS, audio, cities, bg, setBg, onClose }: {
+function SettingsPanel({ s, setS, audio, cities, bg, setBg, onClose, onQuit }: {
   cities: City[];
   bg: string | null; setBg: (v: string | null) => boolean;
   s: Settings; setS: (s: Settings) => void; audio: React.RefObject<HTMLAudioElement | null>; onClose: () => void;
+  onQuit: () => void;
 }) {
   const [detected, setDetected] = useState<string | null>(null);
   const [bgMsg, setBgMsg] = useState<string | null>(null);
   const [invocationUrl, setInvocationUrl] = useState('');
-  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>(getInstalledVoices);
+  const [voices, setVoices] = useState<VoiceOption[]>(getInstalledVoices);
   const [speechStatus, setSpeechStatus] = useState<string | null>(null);
-//  const [invocationUrl, setInvocationUrl] = useState('');
   const upd = (p: Partial<Settings>) => setS({ ...s, ...p });
 
   useEffect(() => {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-    const refreshVoices = () => setVoices(getInstalledVoices());
-    refreshVoices();
-    window.speechSynthesis.addEventListener('voiceschanged', refreshVoices);
-    return () => window.speechSynthesis.removeEventListener('voiceschanged', refreshVoices);
+    if (!detected) return;
+    const id = setTimeout(() => setDetected(null), 15_000);
+    return () => clearTimeout(id);
+  }, [detected]);
+
+  useEffect(() => {
+    let active = true;
+    fetchInstalledVoices().then((list) => {
+      if (active && list.length > 0) setVoices(list);
+    });
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      const refreshVoices = () => {
+        fetchInstalledVoices().then((list) => {
+          if (active && list.length > 0) setVoices(list);
+        });
+      };
+      window.speechSynthesis.addEventListener('voiceschanged', refreshVoices);
+      return () => {
+        active = false;
+        window.speechSynthesis.removeEventListener('voiceschanged', refreshVoices);
+      };
+    }
+    return () => { active = false; };
   }, []);
 
   // Fond intégré (ou aucun) : remplace une éventuelle image importée
@@ -515,7 +721,7 @@ function SettingsPanel({ s, setS, audio, cities, bg, setBg, onClose }: {
   const field = 'mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 text-slate-800';
 
   const testAudio = () => { if (audio.current) { audio.current.currentTime = 0; audio.current.play().catch(() => alert(t('set.audioMissing'))); } };
-  const stopAudio = () => audio.current?.pause();
+  const stopAudio = () => { audio.current?.pause(); void stopNativeAdhan().catch(() => {}); };
   const runSpeechTest = (text: string) => {
     const supported = speakText(text, {
       lang: s.lang, voiceURI: s.speechVoiceURI, rate: s.speechRate, pitch: s.speechPitch, volume: s.speechVolume,
@@ -523,32 +729,39 @@ function SettingsPanel({ s, setS, audio, cities, bg, setBg, onClose }: {
     setSpeechStatus(supported ? null : t('set.speechUnavailable'));
   };
   const testClockSpeech = () => {
-    const time = getClockTime(new Date(), s.tz, s.lang);
+    const time = getClockTime(new Date(), s.tz, s.lang, s.hour12);
     runSpeechTest(formatClockAnnouncement(s.clockSpeakMessage.trim() || t('clock.defaultTemplate'), time));
   };
   const testAlarmSpeech = () => {
-    const time = getClockTime(new Date(), s.tz, s.lang);
+    const time = getClockTime(new Date(), s.tz, s.lang, s.hour12);
     runSpeechTest(formatAlarmMessage(s.alarmMessage.trim() || t('set.alarmTestFallback'), time));
   };
-  const stopSpeech = () => {
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel();
+  const handleStopSpeech = () => {
+    stopSpeech();
+    setSpeechStatus(null);
   };
-  const speechSupported = typeof window !== 'undefined' && 'speechSynthesis' in window;
+  const speechSupported = isNative() || (typeof window !== 'undefined' && 'speechSynthesis' in window);
   const speechLocale = s.lang === 'ar' ? 'ar-MA' : s.lang === 'en' ? 'en-GB' : 'fr-FR';
   const alarmDays = Array.from({ length: 7 }, (_, day) => ({
     day,
     label: new Intl.DateTimeFormat(speechLocale, { weekday: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2026, 0, 4 + day))),
   }));
 
+  const toggleAdhan = async (on: boolean) => {
+    if (on && isNative() && !(await requestNotificationPermission())) return;
+    upd({ adhan: on });
+  };
+
   const toggleNotif = async (on: boolean) => {
-    if (on && 'Notification' in window && (await Notification.requestPermission()) !== 'granted') return;
+    if (on && isNative()) {
+      if (!(await requestNotificationPermission())) return;
+    } else if (on && 'Notification' in window && (await Notification.requestPermission()) !== 'granted') return;
     upd({ notif: on });
   };
 
   // Localisation : géolocalisation navigateur + géocodage inverse OpenStreetMap (Nominatim)
   const detect = () => {
-    if (!navigator.geolocation) { setDetected(t('set.geoUnavailable')); return; }
-    navigator.geolocation.getCurrentPosition(async (pos) => {
+    requestDevicePosition(async (pos) => {
       const { latitude, longitude } = pos.coords;
       let place = '';
       try {
@@ -562,9 +775,11 @@ function SettingsPanel({ s, setS, audio, cities, bg, setBg, onClose }: {
       const detection = matchDetectedCity(place, latitude, longitude, cities, s.prayerSource);
       const match = detection?.city;
       if (match) {
-        if (detection.matchedByName) setDetected(t('set.detected', { place: place || cityLabel(match, s.lang) }));
-        else setDetected(t('set.detectedNearest', { place: place || t('set.unknownPlace'), city: cityLabel(match, s.lang) }));
-        upd({ ville: match.id });
+        const cityDisplay = detection.displayCity ? { ...detection.displayCity, forVille: match.id } : null;
+        const shownPlace = detection.displayCity ? cityLabel(detection.displayCity, s.lang) : (place || cityLabel(match, s.lang));
+        if (detection.matchedByName) setDetected(t('set.detected', { place: shownPlace }));
+        else setDetected(t('set.detectedNearest', { place: shownPlace || t('set.unknownPlace'), city: cityLabel(match, s.lang) }));
+        upd({ ville: match.id, cityDisplay });
       } else if (place) setDetected(t('set.detectedNoMatch', { place }));
       else setDetected(t('set.detectFail'));
     }, (error) => {
@@ -579,8 +794,12 @@ function SettingsPanel({ s, setS, audio, cities, bg, setBg, onClose }: {
 
         <details className="rounded-xl border bg-white p-3"><summary className="cursor-pointer font-semibold">{t('set.locationPrayerTimes')}</summary>
         <label className="block text-sm font-medium">{t('set.city')}
-          <select className={`${field} min-w-[10ch]`} value={s.ville} onChange={(e) => upd({ ville: e.target.value })}>
-            {cities.map((c) => <option key={c.id} value={c.id}>{cityLabel(c, s.lang)}</option>)}
+          <select className={`${field} min-w-[10ch]`} value={s.ville} onChange={(e) => upd({ ville: e.target.value, cityDisplay: null })}>
+            {cities.map((c) => (
+              <option key={c.id} value={c.id}>
+                {s.cityDisplay && s.cityDisplay.forVille === s.ville && c.id === s.ville ? cityLabel(s.cityDisplay, s.lang) : cityLabel(c, s.lang)}
+              </option>
+            ))}
           </select>
         </label>
         <button onClick={detect} className="w-full rounded-lg border border-slate-300 bg-white p-2 text-sm">{t('set.detect')}</button>
@@ -633,6 +852,10 @@ function SettingsPanel({ s, setS, audio, cities, bg, setBg, onClose }: {
         <details className="rounded-xl border bg-white p-3">
           <summary className="cursor-pointer font-semibold">{t('set.voiceClockTitle')}</summary>
           <p className="mt-2 text-xs text-slate-600">{t('set.voiceAvailabilityHint')}</p>
+          <label className="mt-2 flex items-center gap-2 text-sm font-medium">
+            <input type="checkbox" checked={s.clockSpeakOnLaunch} onChange={e=>upd({clockSpeakOnLaunch:e.target.checked})}/>
+            {t('set.clockSpeakOnLaunch')}
+          </label>
           <label className="mt-2 block text-sm font-medium">{t('set.clockInterval')}
             <select className={field} value={s.clockSpeakInterval} onChange={e=>upd({clockSpeakInterval:Number(e.target.value) as Settings['clockSpeakInterval']})}>
               <option value={0}>{t('set.clockOff')}</option>
@@ -663,7 +886,7 @@ function SettingsPanel({ s, setS, audio, cities, bg, setBg, onClose }: {
           </label>
           <div className="mt-2 flex gap-2">
             <button type="button" onClick={testClockSpeech} className="flex-1 rounded-lg bg-slate-800 p-2 text-sm text-white">{t('set.testClock')}</button>
-            <button type="button" onClick={stopSpeech} className="rounded-lg border border-slate-300 bg-white p-2 text-sm">{t('set.stopSpeech')}</button>
+            <button type="button" onClick={handleStopSpeech} className="rounded-lg border border-slate-300 bg-white p-2 text-sm">{t('set.stopSpeech')}</button>
           </div>
           {!speechSupported && <p role="status" className="mt-2 text-sm text-red-700">{t('set.speechUnavailable')}</p>}
           {speechStatus && <p role="status" className="mt-2 text-sm text-red-700">{speechStatus}</p>}
@@ -771,7 +994,7 @@ function SettingsPanel({ s, setS, audio, cities, bg, setBg, onClose }: {
 
         </details>
         <details className="rounded-xl border bg-white p-3"><summary className="cursor-pointer font-semibold">{t('set.adhanNotifications')}</summary>
-        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={s.adhan} onChange={(e) => upd({ adhan: e.target.checked })} /> {t('set.adhan')}</label>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={s.adhan} onChange={(e) => void toggleAdhan(e.target.checked)} /> {t('set.adhan')}</label>
         <label className="block text-sm font-medium">{t('set.adhanChoice')}
           <select className={field} value={s.adhanSrc} onChange={(e) => upd({ adhanSrc: e.target.value })}>
             {ADHANS.map((a) => <option key={a.src} value={a.src}>{t(a.label)}</option>)}
@@ -788,7 +1011,7 @@ function SettingsPanel({ s, setS, audio, cities, bg, setBg, onClose }: {
           </select>
         </label>
         </details>
-        <details className="rounded-xl border bg-white p-3"><summary className="cursor-pointer font-semibold">{t('set.dataPrivacy')}</summary><button className="mt-2 rounded border p-2" onClick={()=>{localStorage.removeItem('settings');location.reload();}}>{t('set.resetSettings')}</button></details>		
+        <details className="rounded-xl border bg-white p-3"><summary className="cursor-pointer font-semibold">{t('set.dataPrivacy')}</summary><div className="mt-2 space-y-2"><button className="w-full rounded border border-slate-300 p-2 text-sm" onClick={()=>{localStorage.removeItem('settings');location.reload();}}>{t('set.resetSettings')}</button><button type="button" onClick={onQuit} className="w-full rounded-lg bg-red-600 p-2 text-sm font-semibold text-white shadow hover:bg-red-700">🚪 {t('set.quitApp')}</button></div></details>
       </aside>
     </div>
   );

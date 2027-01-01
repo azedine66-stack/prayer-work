@@ -1,4 +1,7 @@
-import { createServer } from 'node:http';
+import { createServer, request as httpRequest } from 'node:http';
+import { request as httpsRequest } from 'node:https';
+import { rootCertificates } from 'node:tls';
+import { readFileSync } from 'node:fs';
 import { readFile, readdir, mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -186,6 +189,118 @@ async function aladhanMonth(cityId: string, date: string): Promise<PrayerTimes[]
 type Schedule = { annee: number; mois: number; villes: { c: string | number; n: string; h: string[][] }[] };
 type HijriCalendar = { mois: { debut: string; mois: number; annee: number; duree?: number | null }[] };
 const hijriNames = ['محرم', 'صفر', 'ربيع الأول', 'ربيع الآخر', 'جمادى الأولى', 'جمادى الآخرة', 'رجب', 'شعبان', 'رمضان', 'شوال', 'ذي القعدة', 'ذي الحجة'];
+const HABOUS_CACHE_MS = 6 * 60 * 60 * 1000;
+const HABOUS_ERROR_BACKOFF_MS = 5 * 60 * 1000;
+const habousMemoryCache = new Map<string, { expires: number; value: unknown }>();
+const habousInFlight = new Map<string, Promise<unknown>>();
+const habousFailureBackoff = new Map<string, number>();
+let habousCaBundle: string[] | undefined;
+
+function getHabousCaBundle(): string[] {
+  if (!habousCaBundle) {
+    const extra: string[] = [];
+    try {
+      extra.push(readFileSync(path.join(backendRoot, 'certs', 'SectigoR36.pem'), 'utf8'));
+    } catch {
+      // Optional intermediate certificate for habous.gov.ma.
+    }
+    habousCaBundle = [...rootCertificates, ...extra];
+  }
+  return habousCaBundle;
+}
+
+function isHabousAutoSyncEnabled(): boolean {
+  return (env.HABOUS_AUTO_SYNC ?? 'true') === 'true';
+}
+
+function habousBaseUrl(): string {
+  return (env.HABOUS_BASE_URL ?? 'https://habous.gov.ma/data').replace(/\/+$/, '');
+}
+
+function parseHabousObject<T>(contents: string, filename: string): T {
+  const start = contents.indexOf('{');
+  const end = contents.lastIndexOf('}');
+  if (start < 0 || end <= start) throw new Error(`Format JavaScript Habous non reconnu : ${filename}`);
+  try { return JSON5.parse(contents.slice(start, end + 1)) as T; } catch (error) {
+    throw new Error(`Contenu JSON invalide dans le fichier Habous : ${filename}`, { cause: error });
+  }
+}
+
+function fetchHabousText(urlString: string, timeoutMs: number, maxBytes: number, redirectsLeft = 5): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const url = new URL(urlString);
+    const isHttps = url.protocol === 'https:';
+    const requestFn = isHttps ? httpsRequest : httpRequest;
+    const req = requestFn(url, {
+      method: 'GET',
+      headers: { accept: 'application/javascript, text/javascript, */*;q=0.8', 'user-agent': 'PrayerTimesHabousSync/1.0' },
+      ...(isHttps ? { ca: getHabousCaBundle() } : {}),
+      timeout: timeoutMs,
+    }, (res) => {
+      const status = res.statusCode ?? 0;
+      const location = res.headers.location;
+      if (status >= 300 && status < 400 && location) {
+        res.resume();
+        if (redirectsLeft <= 0) {
+          reject(new Error(`Trop de redirections depuis ${urlString}`));
+          return;
+        }
+        const nextUrl = new URL(location, url).toString();
+        fetchHabousText(nextUrl, timeoutMs, maxBytes, redirectsLeft - 1).then(resolve, reject);
+        return;
+      }
+      if (status < 200 || status >= 300) {
+        res.resume();
+        reject(new Error(`HTTP ${status} depuis ${urlString}`));
+        return;
+      }
+      const chunks: Buffer[] = [];
+      let total = 0;
+      res.on('data', (chunk: Buffer) => {
+        total += chunk.length;
+        if (total > maxBytes) {
+          res.destroy();
+          reject(new Error('Fichier Habous vide ou supérieur à la limite.'));
+          return;
+        }
+        chunks.push(chunk);
+      });
+      res.on('end', () => {
+        if (total === 0) {
+          reject(new Error('Fichier Habous vide ou supérieur à la limite.'));
+          return;
+        }
+        resolve(Buffer.concat(chunks).toString('utf8'));
+      });
+      res.on('error', reject);
+    });
+    req.on('timeout', () => {
+      req.destroy(new Error(`Délai dépassé (${timeoutMs} ms) depuis ${urlString}`));
+    });
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+async function persistHabousFile(filename: string, body: string): Promise<void> {
+  if (env.VERCEL === '1') return;
+  try {
+    await mkdir(dataDirectory, { recursive: true });
+    const temporary = path.join(dataDirectory, `${filename}.${process.pid}.${Date.now()}.download`);
+    const target = path.join(dataDirectory, filename);
+    try {
+      await writeFile(temporary, body, 'utf8');
+      await rename(temporary, target);
+    } finally { await rm(temporary, { force: true }); }
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException)?.code;
+    if (code === 'EROFS' || code === 'EACCES' || code === 'EPERM') {
+      console.warn(`Écriture disque Habous ignorée pour ${filename} (${code}) : cache mémoire conservé.`);
+      return;
+    }
+    console.warn(`Sauvegarde disque Habous impossible pour ${filename} :`, error);
+  }
+}
 
 async function readJsObject<T>(filename: string, required = true): Promise<T | null> {
   const candidates = [path.join(dataDirectory, filename), path.join(backendRoot, 'data', 'habous', filename)];
@@ -199,12 +314,7 @@ async function readJsObject<T>(filename: string, required = true): Promise<T | n
     if (required) throw new Error(`Fichier Habous absent : ${filename}`);
     return null;
   }
-  const start = contents.indexOf('{');
-  const end = contents.lastIndexOf('}');
-  if (start < 0 || end <= start) throw new Error(`Format JavaScript Habous non reconnu : ${filename}`);
-  try { return JSON5.parse(contents.slice(start, end + 1)) as T; } catch (error) {
-    throw new Error(`Contenu JSON invalide dans le fichier Habous : ${filename}`, { cause: error });
-  }
+  return parseHabousObject<T>(contents, filename);
 }
 
 function validateSchedule(schedule: Schedule, year: number, month: number, filename: string): void {
@@ -215,16 +325,53 @@ function validateSchedule(schedule: Schedule, year: number, month: number, filen
   const codes = new Set<string>();
   for (const city of schedule.villes) {
     const code = String(city.c);
-    if (!code.trim() || !city.n?.trim() || codes.has(code) || !Array.isArray(city.h) || city.h.length !== daysInMonth) {
+    if (!code.trim() || !city.n?.trim() || codes.has(code) || !Array.isArray(city.h) || !city.h.length || city.h.length > daysInMonth) {
       throw new Error(`Calendrier Habous incomplet ou ville invalide : ${code}`);
     }
     codes.add(code);
     for (const row of city.h) {
-      if (row.length !== 6 || row.some((time) => !/^\d{2}:\d{2}$/.test(time))) {
+      if (!Array.isArray(row) || row.length !== 6 || row.some((time) => !/^\d{2}:\d{2}$/.test(time))) {
         throw new Error(`Format horaire Habous invalide : ${code}`);
       }
     }
   }
+}
+
+function validateHijriCalendar(root: HijriCalendar): void {
+  if (!Array.isArray(root.mois) || !root.mois.length || root.mois.some((item) =>
+    !/^\d{4}-\d{2}-\d{2}$/.test(item.debut) || item.mois < 1 || item.mois > 12 ||
+    item.annee < 1 || (item.duree != null && item.duree !== 29 && item.duree !== 30))) {
+    throw new Error('Calendrier Hijri Habous invalide.');
+  }
+}
+
+function downloadAndCacheHabous<T>(filename: string, validate: (parsed: T) => void): Promise<T> {
+  const active = habousInFlight.get(filename);
+  if (active) return active as Promise<T>;
+  const task = (async () => {
+    const baseUrl = habousBaseUrl();
+    const timeout = Number(env.HABOUS_REQUEST_TIMEOUT_MS ?? 12_000);
+    const maxBytes = Number(env.HABOUS_MAX_FILE_BYTES ?? 5 * 1024 * 1024);
+    const body = await fetchHabousText(`${baseUrl}/${filename}`, timeout, maxBytes);
+    const parsed = parseHabousObject<T>(body, filename);
+    validate(parsed);
+    habousMemoryCache.set(filename, { value: parsed, expires: Date.now() + HABOUS_CACHE_MS });
+    habousFailureBackoff.delete(filename);
+    await persistHabousFile(filename, body);
+    return parsed;
+  })();
+  habousInFlight.set(filename, task);
+  return task.finally(() => { habousInFlight.delete(filename); }).catch((error) => {
+    habousFailureBackoff.set(filename, Date.now() + HABOUS_ERROR_BACKOFF_MS);
+    throw error;
+  });
+}
+
+function canAttemptHabousSync(filename: string, forceRefresh: boolean): boolean {
+  if (!isHabousAutoSyncEnabled()) return false;
+  if (forceRefresh) return true;
+  const blockedUntil = habousFailureBackoff.get(filename) ?? 0;
+  return Date.now() >= blockedUntil;
 }
 
 function hijriDate(calendar: HijriCalendar | null, date: string): { day: number; month: string } {
@@ -237,23 +384,92 @@ function hijriDate(calendar: HijriCalendar | null, date: string): { day: number;
   return { day: offset + 1, month: hijriNames[chosen.mois - 1] ?? '' };
 }
 
-async function getSchedule(date: string): Promise<Schedule> {
+async function getSchedule(date: string, options?: { forceRefresh?: boolean }): Promise<Schedule> {
   const [year, month] = dateParts(date);
+  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
   const filename = `horaires-${year}-${String(month).padStart(2, '0')}.js`;
-  const schedule = await readJsObject<Schedule>(filename);
-  validateSchedule(schedule!, year, month, filename);
-  return schedule!;
+  const forceRefresh = options?.forceRefresh ?? false;
+
+  if (!forceRefresh) {
+    const cachedEntry = habousMemoryCache.get(filename);
+    if (cachedEntry && cachedEntry.expires > Date.now()) return cachedEntry.value as Schedule;
+
+    const local = await readJsObject<Schedule>(filename, false);
+    if (local) {
+      validateSchedule(local, year, month, filename);
+      const isPartial = local.villes.some((city) => city.h.length < daysInMonth);
+      if (!isPartial || !canAttemptHabousSync(filename, false)) {
+        habousMemoryCache.set(filename, { value: local, expires: Date.now() + HABOUS_CACHE_MS });
+        return local;
+      }
+      try {
+        return await downloadAndCacheHabous<Schedule>(filename, (parsed) => validateSchedule(parsed, year, month, filename));
+      } catch (error) {
+        console.warn(`Mise à jour Habous de ${filename} impossible (repli local conservé) :`, error);
+        habousMemoryCache.set(filename, { value: local, expires: Date.now() + HABOUS_ERROR_BACKOFF_MS });
+        return local;
+      }
+    }
+  }
+
+  if (canAttemptHabousSync(filename, forceRefresh)) {
+    try {
+      return await downloadAndCacheHabous<Schedule>(filename, (parsed) => validateSchedule(parsed, year, month, filename));
+    } catch (error) {
+      const local = await readJsObject<Schedule>(filename, false);
+      if (local) {
+        validateSchedule(local, year, month, filename);
+        console.warn(`Téléchargement Habous de ${filename} impossible (repli local conservé) :`, error);
+        return local;
+      }
+      throw new Error(`Fichier Habous absent : ${filename}`, { cause: error });
+    }
+  }
+
+  throw new Error(`Fichier Habous absent : ${filename}`);
+}
+
+async function getHijriCalendar(options?: { forceRefresh?: boolean }): Promise<HijriCalendar | null> {
+  const filename = 'hijri.js';
+  const forceRefresh = options?.forceRefresh ?? false;
+
+  if (!forceRefresh) {
+    const cachedEntry = habousMemoryCache.get(filename);
+    if (cachedEntry && cachedEntry.expires > Date.now()) return cachedEntry.value as HijriCalendar;
+  }
+
+  if (canAttemptHabousSync(filename, forceRefresh)) {
+    try {
+      return await downloadAndCacheHabous<HijriCalendar>(filename, validateHijriCalendar);
+    } catch (error) {
+      console.warn('Téléchargement Habous de hijri.js impossible :', error);
+    }
+  }
+
+  const local = await readJsObject<HijriCalendar>(filename, false);
+  if (local) {
+    validateHijriCalendar(local);
+    habousMemoryCache.set(filename, { value: local, expires: Date.now() + HABOUS_ERROR_BACKOFF_MS });
+    return local;
+  }
+  return null;
 }
 
 async function habousDay(cityCode: string, date: string, adjustment: number): Promise<PrayerTimes> {
-  const [year, month, day] = dateParts(date);
-  const filename = `horaires-${year}-${String(month).padStart(2, '0')}.js`;
-  const schedule = await getSchedule(date);
-  const city = schedule.villes.find((item) => String(item.c) === cityCode);
+  const [, , day] = dateParts(date);
+  let schedule = await getSchedule(date);
+  let city = schedule.villes.find((item) => String(item.c) === cityCode);
   if (!city) throw new Error(`Code ville Habous inconnu : ${cityCode}`);
+  if (!city.h[day - 1] && isHabousAutoSyncEnabled()) {
+    const blockedUntil = habousFailureBackoff.get(`horaires-${date.slice(0, 7)}.js`) ?? 0;
+    if (Date.now() >= blockedUntil) {
+      schedule = await getSchedule(date, { forceRefresh: true });
+      city = schedule.villes.find((item) => String(item.c) === cityCode) ?? city;
+    }
+  }
   const row = city.h[day - 1];
   if (!row || row.length !== 6) throw new Error(`Horaires Habous incomplets pour ${date} / ville ${cityCode}`);
-  const calendar = await readJsObject<HijriCalendar>('hijri.js', false);
+  const calendar = await getHijriCalendar();
   const hijri = hijriDate(calendar, addDays(date, Math.max(-2, Math.min(2, adjustment))));
   return {
     ville: cityCode, date, hijriDay: hijri.day, hijriMonth: hijri.month,
@@ -267,9 +483,8 @@ async function habousMonth(cityCode: string, date: string, adjustment: number): 
   const schedule = await getSchedule(date);
   const city = schedule.villes.find((item) => String(item.c) === cityCode);
   if (!city) throw new Error(`Code ville Habous inconnu : ${cityCode}`);
-  const calendar = await readJsObject<HijriCalendar>('hijri.js', false);
-  const length = new Date(Date.UTC(year, month, 0)).getUTCDate();
-  return Array.from({ length }, (_, index) => {
+  const calendar = await getHijriCalendar();
+  return Array.from({ length: city.h.length }, (_, index) => {
     const day = index + 1;
     const currentDate = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
     const row = city.h[index];
@@ -284,22 +499,30 @@ async function habousMonth(cityCode: string, date: string, adjustment: number): 
 }
 
 async function habousCities(): Promise<City[]> {
-  let latest: string;
+  let schedule: Schedule | null = null;
   try {
-    const filenames = (await readdir(dataDirectory)).filter((name) => /^horaires-\d{4}-\d{2}\.js$/.test(name)).sort();
-    latest = filenames.at(-1) ?? '';
+    schedule = await getSchedule(localDate('UTC'));
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-    latest = '';
+    console.warn('Chargement des villes Habous du mois courant impossible (repli sur le dernier fichier local) :', error);
   }
-  if (!latest) {
-    const index = await readFile(path.join(backendRoot, 'data', 'habous', 'index.txt'), 'utf8');
-    latest = index.split(/\r?\n/).filter((name) => /^horaires-\d{4}-\d{2}\.js$/.test(name.trim())).map((name) => name.trim()).sort().at(-1) ?? '';
+  if (!schedule) {
+    let latest: string;
+    try {
+      const filenames = (await readdir(dataDirectory)).filter((name) => /^horaires-\d{4}-\d{2}\.js$/.test(name)).sort();
+      latest = filenames.at(-1) ?? '';
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      latest = '';
+    }
+    if (!latest) {
+      const index = await readFile(path.join(backendRoot, 'data', 'habous', 'index.txt'), 'utf8');
+      latest = index.split(/\r?\n/).filter((name) => /^horaires-\d{4}-\d{2}\.js$/.test(name.trim())).map((name) => name.trim()).sort().at(-1) ?? '';
+    }
+    if (!latest) throw new Error('Index des fichiers Habous vide ou invalide.');
+    schedule = await readJsObject<Schedule>(latest);
+    const [, y, m] = /^horaires-(\d{4})-(\d{2})\.js$/.exec(latest)!;
+    validateSchedule(schedule!, Number(y), Number(m), latest);
   }
-  if (!latest) throw new Error('Index des fichiers Habous vide ou invalide.');
-  const schedule = await readJsObject<Schedule>(latest);
-  const [, y, m] = /^horaires-(\d{4})-(\d{2})\.js$/.exec(latest)!;
-  validateSchedule(schedule!, Number(y), Number(m), latest);
   return schedule!.villes.map((item) => {
     const code = String(item.c);
     const names = HABOUS_CITY_NAMES[code];
@@ -544,47 +767,16 @@ const response = await fetch(url, {
   return { url: completeUrl, tokenPath, expires, refreshAfterSeconds: 300 };
 }
 
-async function syncHabousFile(filename: string, validate: (body: string) => void): Promise<void> {
-  const baseUrl = (env.HABOUS_BASE_URL ?? 'https://habous.gov.ma/data').replace(/\/+$/, '');
-  const timeout = Number(env.HABOUS_REQUEST_TIMEOUT_MS ?? 12_000);
-  const response = await fetch(`${baseUrl}/${filename}`, {
-    headers: { accept: 'application/javascript, text/javascript, */*;q=0.8', 'user-agent': 'PrayerTimesHabousSync/1.0' },
-    signal: AbortSignal.timeout(timeout),
-  });
-  if (!response.ok) throw new Error(`HTTP ${response.status} depuis ${baseUrl}/${filename}`);
-  const body = await response.text();
-  const maxBytes = Number(env.HABOUS_MAX_FILE_BYTES ?? 5 * 1024 * 1024);
-  if (!body || Buffer.byteLength(body, 'utf8') > maxBytes) throw new Error('Fichier Habous vide ou supérieur à la limite.');
-  validate(body);
-  await mkdir(dataDirectory, { recursive: true });
-  const temporary = path.join(dataDirectory, `${filename}.${process.pid}.download`);
-  const target = path.join(dataDirectory, filename);
-  try {
-    await writeFile(temporary, body, 'utf8');
-    await rename(temporary, target);
-  } finally { await rm(temporary, { force: true }); }
-}
-
 async function refreshHabous(): Promise<void> {
-  if ((env.HABOUS_AUTO_SYNC ?? 'true') !== 'true') return;
+  if (!isHabousAutoSyncEnabled()) return;
   const [year, month] = dateParts(localDate(env.HABOUS_TIME_ZONE ?? 'Africa/Casablanca'));
   const filename = `horaires-${year}-${String(month).padStart(2, '0')}.js`;
   try {
-    await syncHabousFile(filename, (body) => {
-      const root = JSON5.parse(body.slice(body.indexOf('{'), body.lastIndexOf('}') + 1)) as Schedule;
-      validateSchedule(root, year, month, filename);
-    });
+    await downloadAndCacheHabous<Schedule>(filename, (root) => validateSchedule(root, year, month, filename));
     console.info(`Fichier Habous ${filename} téléchargé et validé.`);
   } catch (error) { console.warn(`Téléchargement Habous de ${filename} impossible :`, error); }
   try {
-    await syncHabousFile('hijri.js', (body) => {
-      const root = JSON5.parse(body.slice(body.indexOf('{'), body.lastIndexOf('}') + 1)) as HijriCalendar;
-      if (!Array.isArray(root.mois) || !root.mois.length || root.mois.some((item) =>
-        !/^\d{4}-\d{2}-\d{2}$/.test(item.debut) || item.mois < 1 || item.mois > 12 ||
-        item.annee < 1 || (item.duree != null && item.duree !== 29 && item.duree !== 30))) {
-        throw new Error('Calendrier Hijri Habous invalide.');
-      }
-    });
+    await downloadAndCacheHabous<HijriCalendar>('hijri.js', validateHijriCalendar);
   } catch (error) { console.warn('Téléchargement Habous de hijri.js impossible :', error); }
 }
 

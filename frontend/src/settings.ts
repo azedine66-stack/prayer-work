@@ -1,9 +1,19 @@
 import { useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 import { detectLang, type Lang } from './i18n';
 import { PRAYER_TIME_KEYS, type PrayerTimeAdjustments } from './types';
 
+export interface CityDisplayOverride {
+  forVille: string;
+  name: string;
+  nameFr?: string;
+  nameEn?: string;
+  nameAr?: string;
+}
+
 export interface Settings {
   ville: string;
+  cityDisplay?: CityDisplayOverride | null;
   theme: keyof typeof THEMES;
   fontFamily: 'system' | 'serif' | 'amiri';
   tz: string;
@@ -39,6 +49,7 @@ export interface Settings {
   translation: string;
   quranAutoplay: boolean;
   quranRepeat: boolean;
+  clockSpeakOnLaunch: boolean;
   clockSpeakInterval: 0 | 15 | 30 | 60;
   clockSpeakMessage: string;
   speechVoiceURI: string;
@@ -76,7 +87,7 @@ const SETTINGS_VERSION = 4;
 const DEFAULTS: Settings = {
   ville: '58', theme: 'brunOr', fontFamily: 'system', tz: 'UTC', hour12: false,
   adhan: true, adhanSrc: ADHANS[0].src, notif: true, preAlertMin: 5, bgOverlay: 45, bgPreset: 'none', version: SETTINGS_VERSION, lang: 'fr', prayerSource: 'HABOUS', hijriAdjustment: 0, prayerTimeAdjustments: { fajr: 0, sunrise: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0 }, textSize: 100, layoutSpacing: 100, pageBodyWidth: 80, madhhab: 'SHAFI', invocationSources: [], localInvocationPriority: false, invocationRules: Object.fromEntries(['{}','[]','quotes','french'].map(k => [k,{size:120,color:'#334155',font:'serif'}])), scrollEnabled: false, scrollDirection: 'vertical', scrollSpeed: 30, invocationChangeEnabled: true, invocationChangeInterval: 15,   invocationChangeUnit: 'minutes', radioAutoplay: true, radioBehavior: 'remember', radioEffect: 'light', reciter: 'ar.alafasy', translation: 'fr.hamidullah', quranAutoplay: false, quranRepeat: false,
-  clockSpeakInterval: 15, clockSpeakMessage: '', speechVoiceURI: '', speechRate: 1, speechPitch: 1, speechVolume: 1,
+  clockSpeakOnLaunch: true, clockSpeakInterval: 15, clockSpeakMessage: '', speechVoiceURI: '', speechRate: 1, speechPitch: 1, speechVolume: 1,
   alarmEnabled: false, alarmRepeat: 'once', alarmDate: '', alarmTime: '08:00', alarmWeekday: 1, alarmMessage: '',
 };
 
@@ -96,7 +107,7 @@ export function useSettings(): [Settings, (s: Settings) => void] {
     try {
       const raw = localStorage.getItem('settings');
       const saved = JSON.parse(raw ?? '{}');
-      const merged: Settings = { ...DEFAULTS, ...saved, ...displayDefaults };
+      const merged: Settings = { ...DEFAULTS, ...(Capacitor.isNativePlatform() ? { notif: false } : {}), ...saved, ...displayDefaults };
       merged.alarmDate ||= new Intl.DateTimeFormat('en-CA', { timeZone: merged.tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
       merged.prayerTimeAdjustments = { ...DEFAULTS.prayerTimeAdjustments };
       for (const key of PRAYER_TIME_KEYS) {
@@ -121,7 +132,7 @@ export function useSettings(): [Settings, (s: Settings) => void] {
       merged.textSize ??= displayDefaults.textSize; merged.layoutSpacing ??= displayDefaults.layoutSpacing; merged.pageBodyWidth ??= displayDefaults.pageBodyWidth; merged.madhhab ??= 'SHAFI'; merged.scrollEnabled ??= false; merged.scrollDirection ??= 'vertical'; merged.scrollSpeed ??= 30;
       merged.invocationChangeEnabled ??= false; merged.invocationChangeInterval ??= 1; merged.invocationChangeUnit ??= 'minutes';
       merged.radioAutoplay ??= false; merged.radioBehavior ??= 'manual'; merged.radioEffect ??= 'none'; merged.reciter ||= 'ar.alafasy'; merged.translation ||= 'fr.hamidullah'; merged.quranAutoplay ??= false; merged.quranRepeat ??= false;
-      merged.clockSpeakInterval ??= 0; merged.clockSpeakMessage ??= ''; merged.speechVoiceURI ??= ''; merged.speechRate ??= 1; merged.speechPitch ??= 1; merged.speechVolume ??= 1;
+      merged.clockSpeakOnLaunch ??= true; merged.clockSpeakInterval ??= 0; merged.clockSpeakMessage ??= ''; merged.speechVoiceURI ??= ''; merged.speechRate ??= 1; merged.speechPitch ??= 1; merged.speechVolume ??= 1;
       merged.alarmEnabled ??= false; merged.alarmRepeat ??= 'once'; merged.alarmTime ??= '08:00'; merged.alarmWeekday ??= 1; merged.alarmMessage ??= '';
       return merged;
     } catch { return { ...DEFAULTS, ...displayDefaults }; }
