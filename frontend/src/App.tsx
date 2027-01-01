@@ -100,6 +100,7 @@ export default function App() {
   const fired = useRef(new Set<string>());
   const spokenEvents = useRef(new Set<string>());
   const launchSpoken = useRef(false);
+  const userInteracted = useRef(false);
   const widgetMonthKeyRef = useRef<string>('');
 
   const quitApp = useCallback(() => {
@@ -150,11 +151,27 @@ export default function App() {
     void syncBackgroundClock(s).catch(error => console.warn('Clock announcement scheduling failed', error));
   }, [s.clockSpeakInterval, s.clockSpeakMessage, s.tz, s.lang, s.hour12, s.speechVoiceURI, s.speechRate, s.speechPitch, s.speechVolume, resumeCount]);
 
+  useEffect(() => {
+    if (isNative()) return;
+    const activate = () => { userInteracted.current = true; };
+    window.addEventListener('pointerdown', activate, { once: true });
+    window.addEventListener('keydown', activate, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', activate);
+      window.removeEventListener('keydown', activate);
+    };
+  }, []);
+
   const say = useCallback((text: string) => {
+    if (!isNative() && !userInteracted.current) return;
+    const showSpeechNotice = (message: string) => {
+      setBanner(message);
+      setTimeout(() => setBanner(current => current === message ? null : current), 15_000);
+    };
     const supported = speakText(text, {
       lang: s.lang, voiceURI: s.speechVoiceURI, rate: s.speechRate, pitch: s.speechPitch, volume: s.speechVolume,
-    }, () => setBanner(t('set.speechError')));
-    if (!supported) setBanner(t('set.speechUnavailable'));
+    }, () => showSpeechNotice(t('set.speechError')));
+    if (!supported) showSpeechNotice(t('set.speechUnavailable'));
   }, [s.lang, s.speechVoiceURI, s.speechRate, s.speechPitch, s.speechVolume]);
 
   // Langue : attributs du document (sens de lecture, titre)
