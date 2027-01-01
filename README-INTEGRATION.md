@@ -38,7 +38,7 @@ Le dépôt est configuré pour un déploiement Vercel monodomaine :
 - Le build Vite produit `frontend/dist`.
 - Le build racine copie le frontend compilé dans `dist`, le répertoire de sortie attendu par Vercel.
 - Le build compile aussi le backend TypeScript dans `backend/dist`, importé par la fonction serverless ESM `api/index.mjs`.
-- Les routes `/api/*` sont exécutées par cette fonction; les données Habous sont incluses avec `functions.includeFiles`.
+- Les routes `/api/*` sont réécrites vers cette fonction Express; les données Habous sont incluses avec `functions.includeFiles`.
 - Les fichiers Habous locaux sont inclus dans le déploiement.
 - Le frontend utilise les routes relatives `/api/*` sans `VITE_API_URL`.
 

@@ -6,5 +6,11 @@
     "api/index.mjs": {
       "includeFiles": "backend/data/habous/**"
     }
-  }
+  },
+  "rewrites": [
+    {
+      "source": "/api/(.*)",
+      "destination": "/api/index"
+    }
+  ]
 }
