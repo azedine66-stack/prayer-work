@@ -1,8 +1,6 @@
 # ==========================================
-# 1. BACKEND & MOBILE (inutiles pour Vercel)
+# 1. FICHIERS MOBILES (inutiles pour Vercel)
 # ==========================================
-backend/
-server/
 android/
 ios/
 capacitor.config.*
